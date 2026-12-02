@@ -1,6 +1,4 @@
 import { useState, type FormEvent } from 'react'
-import { Link } from 'react-router-dom'
-import { Field } from '../../components/Field'
 import {
   wardrobeRequest,
   type Garment,
@@ -90,6 +88,7 @@ export function OutfitAssistant({
       setBusy(false)
     }
   }
+  const events = result?.calendar_events ?? []
   return (
     <section
       className="wardrobe-assistant"
@@ -97,112 +96,98 @@ export function OutfitAssistant({
         mode === 'weather' ? 'Weather outfit planner' : 'AI outfit assistant'
       }
     >
-      <form
-        className={embedded ? 'wardrobe-ai-inline' : 'cal-card wardrobe-form'}
-        onSubmit={generate}
-      >
-        <h2>
-          {mode === 'weather'
-            ? 'Weather suggestions'
-            : 'Create outfits with AI'}
-        </h2>
-        <p>
-          Uses your existing garments and{' '}
-          <Link to="/settings/ai">AI settings</Link>. Review each suggestion
-          before saving.
-        </p>
+      <form className="wardrobe-prompt" onSubmit={generate}>
         <fieldset disabled={busy}>
-          <div className="wardrobe-fields">
-            {!embedded && (
-              <Field label="Outfit date">
-                <input
-                  required
-                  type="date"
-                  value={date}
-                  onChange={(event) => onDateChange(event.target.value)}
-                />
-              </Field>
-            )}
-            <Field label="Occasion or preferences">
-              <input
-                maxLength={500}
-                value={occasion}
-                onChange={(event) => setOccasion(event.target.value)}
-                placeholder="e.g. office day, walking outdoors"
-              />
-            </Field>
-          </div>
-          <div className="cal-card-actions">
-            <button className="primary" type="submit">
-              {busy
-                ? 'Working…'
-                : mode === 'weather'
-                  ? 'Suggest for weather'
-                  : 'Suggest outfits'}
-            </button>
-          </div>
+          <input
+            className="input"
+            aria-label="Occasion or preferences"
+            maxLength={500}
+            value={occasion}
+            onChange={(event) => setOccasion(event.target.value)}
+            placeholder={
+              mode === 'weather'
+                ? 'Dress for the weather — any plans?'
+                : 'Suggest outfits for…'
+            }
+          />
+          {!embedded && (
+            <input
+              className="input wardrobe-prompt-date"
+              aria-label="Outfit date"
+              required
+              type="date"
+              value={date}
+              onChange={(event) => onDateChange(event.target.value)}
+            />
+          )}
+          <button className="btn primary" type="submit">
+            {busy ? 'Working…' : 'Suggest'}
+          </button>
         </fieldset>
       </form>
-      {error && <p role="alert">{error}</p>}
-      {result?.weather && (
-        <div className="wardrobe-weather">
-          <p>
-            {result.weather.location} · {result.weather.date} ·{' '}
-            {result.weather.min_c}–{result.weather.max_c} °C · Rain{' '}
-            {result.weather.rain_probability}% · Wind {result.weather.wind_kmh}{' '}
-            km/h
-          </p>
-          <a href="https://open-meteo.com/" target="_blank" rel="noreferrer">
-            Weather by Open-Meteo
-          </a>
-        </div>
+      {error && (
+        <p className="wardrobe-error" role="alert">
+          {error}
+        </p>
       )}
       {result && (
-        <div className="wardrobe-day-context">
-          <p>
-            {result.calendar_events?.length
-              ? `Considering your day: ${result.calendar_events.length} calendar events.`
-              : 'No calendar events found for this day.'}
-          </p>
-          {Boolean(result.calendar_events?.length) && (
-            <ul>
-              {result.calendar_events?.map((event, index) => (
-                <li key={index}>
-                  {event.title}
-                  {event.location ? ` · ${event.location}` : ''}
-                </li>
-              ))}
-            </ul>
+        <p className="wardrobe-context">
+          {result.weather && (
+            <>
+              {result.weather.location} · {result.weather.min_c}–
+              {result.weather.max_c} °C · Rain {result.weather.rain_probability}
+              % · Wind {result.weather.wind_kmh} km/h ·{' '}
+              <a
+                href="https://open-meteo.com/"
+                target="_blank"
+                rel="noreferrer"
+              >
+                Open-Meteo
+              </a>
+              {' · '}
+            </>
           )}
-        </div>
+          {events.length
+            ? events.map((event) => event.title).join(', ')
+            : 'No events that day'}
+        </p>
       )}
       {result && (
         <div className="wardrobe-ai-choices">
           {result.outfits.map((outfit, index) => (
-            <article className="cal-card" key={index}>
-              <h3>{outfit.name}</h3>
-              <p>{outfit.notes}</p>
-              <ul className="wardrobe-outfit-items">
+            <article className="wardrobe-outfit" key={index}>
+              <div className="wardrobe-outfit-strip">
                 {outfit.garment_ids.map((id) => {
                   const item = garments.find((garment) => garment.id === id)
-                  return item ? (
-                    <li key={id}>
-                      {item.photo_file_id && (
-                        <img src={`/api/files/${item.photo_file_id}`} alt="" />
-                      )}
-                      <span>{item.name}</span>
-                    </li>
-                  ) : null
+                  if (!item) return null
+                  return item.photo_file_id ? (
+                    <img
+                      key={id}
+                      src={`/api/files/${item.photo_file_id}`}
+                      alt={item.name}
+                      title={item.name}
+                    />
+                  ) : (
+                    <span key={id} title={item.name}>
+                      {item.name.slice(0, 1)}
+                    </span>
+                  )
                 })}
-              </ul>
-              <div className="cal-card-actions">
+              </div>
+              <div>
+                <h3>{outfit.name}</h3>
+                {outfit.notes && (
+                  <p className="wardrobe-tile-meta">{outfit.notes}</p>
+                )}
+              </div>
+              <div className="cal-card-actions wardrobe-form-actions">
                 <button
                   type="button"
                   className="ghost"
                   disabled={busy || Boolean(saved[index])}
                   onClick={() => void accept(index, false)}
                 >
-                  {saved[index] ? 'Saved' : 'Save outfit'}
+                  {saved[index] ? 'Saved' : 'Save'}
                 </button>
                 {mode === 'weather' && (
                   <button
@@ -217,9 +202,6 @@ export function OutfitAssistant({
                   </button>
                 )}
               </div>
-              {mode === 'weather' && !calendarId && (
-                <p>Choose a local calendar before scheduling.</p>
-              )}
             </article>
           ))}
         </div>

@@ -16,6 +16,7 @@ import {
   type ChatMessage,
 } from './useAssistantChat'
 import './assistant.css'
+import { CloseIcon } from '../../components/CloseIcon'
 
 function SparkleIcon() {
   return (
@@ -50,14 +51,6 @@ function PlusIcon() {
   return (
     <svg viewBox="0 0 20 20" fill="none" aria-hidden="true">
       <path d="M10 3v14M3 10h14" />
-    </svg>
-  )
-}
-
-function CloseIcon() {
-  return (
-    <svg viewBox="0 0 20 20" fill="none" aria-hidden="true">
-      <path d="M6 6l8 8M14 6l-8 8" />
     </svg>
   )
 }
@@ -424,7 +417,7 @@ export function AssistantPanel() {
                         aria-label={`Delete ${conversation.title}`}
                         onClick={() => deleteConversation(conversation.id)}
                       >
-                        ×
+                        <CloseIcon />
                       </button>
                     </div>
                   ))
@@ -556,7 +549,7 @@ export function AssistantPanel() {
                       disabled={uploadingPhoto}
                       onClick={() => setAttachedPhoto(null)}
                     >
-                      ×
+                      <CloseIcon />
                     </button>
                   </div>
                 )}

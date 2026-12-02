@@ -21,48 +21,14 @@ export function ProgressBar({
 
   return (
     <div style={{ width: '100%' }}>
-      {showLabel && label && (
+      {showLabel && label && <div className="progress-label">{label}</div>}
+      <div className="progress-track" style={{ height: `${height}px` }}>
         <div
-          style={{
-            fontSize: '12px',
-            fontWeight: 600,
-            color: 'var(--text-primary)',
-            marginBottom: '6px',
-          }}
-        >
-          {label}
-        </div>
-      )}
-      <div
-        style={{
-          height: `${height}px`,
-          background: 'var(--border)',
-          borderRadius: '99px',
-          overflow: 'hidden',
-        }}
-      >
-        <div
-          style={{
-            width: `${pct}%`,
-            height: '100%',
-            background: color,
-            borderRadius: '99px',
-            transition: 'width 0.4s ease',
-          }}
+          className="progress-fill"
+          style={{ width: `${pct}%`, background: color }}
         />
       </div>
-      {sublabel && (
-        <div
-          style={{
-            fontFamily: 'JetBrains Mono, monospace',
-            fontSize: '10px',
-            color: 'var(--text-tertiary)',
-            marginTop: '5px',
-          }}
-        >
-          {sublabel}
-        </div>
-      )}
+      {sublabel && <div className="progress-meta">{sublabel}</div>}
     </div>
   )
 }

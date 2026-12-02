@@ -7,6 +7,11 @@ Entries are numbered sequentially. Add new entries at the top.
 
 | #                                                                       | Title                                                                                                  | Date       | Status                     |
 | ----------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ | ---------- | -------------------------- |
+| [0283](0283-shared-module-topbar-wardrobe-inputs.md) | Shared module topbar; wardrobe header and inputs | 2026-12-02 | accepted |
+| [0282](0282-calendar-event-context-menu.md) | Calendar event right-click menu | 2026-12-02 | accepted |
+| [0281](0281-app-wide-ui-unification.md) | App-wide UI unification | 2026-12-02 | accepted |
+| [0280](0280-unified-inputs-close-icon-fitness-fixes.md) | Unified inputs, close icon, decimal weights, exercise picker | 2026-12-02 | accepted |
+| [0279](0279-wardrobe-quiet-ui.md) | Quieter wardrobe UI | 2026-12-02 | accepted |
 | [0278](0278-event-editor-card-order.md) | Event editor card order | 2026-11-21 | accepted |
 | [0277](0277-calendar-sidebar-reordering.md) | Calendar sidebar reordering | 2026-11-21 | accepted |
 | [0276](0276-wardrobe-native-connections-and-context.md) | Native outfit event connections, calendar-aware AI, and compact mobile navigation | 2026-11-06 | accepted |

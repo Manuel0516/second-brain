@@ -267,6 +267,13 @@ gap: 12px;
 ```
 
 ### Form field (`.cal-field` pattern)
+
+One canonical rule in `styles.css` ("Canonical form control") styles every boxed text
+input, textarea and native select: anything inside `.cal-field`, or any control with
+`className="input"`. Never re-declare border/background/font/padding on an input in a
+module or inline `style` — add only layout (width, flex, taller textarea min-height).
+Date/time inputs are capped to their container (iOS overflow fix) in the same block.
+
 ```css
 /* Label */
 color: var(--text-tertiary);
@@ -326,6 +333,10 @@ transition: background 0.14s ease, color 0.14s ease;
 background: var(--bg-raised);
 color: var(--text-primary);
 ```
+
+### Close / remove icon
+Always `<CloseIcon />` from `src/components/CloseIcon.tsx` (SVG, 14px default, 16px in
+sidebar headers). Never a `×` / `✕` text glyph.
 
 ### Primary action button
 ```css

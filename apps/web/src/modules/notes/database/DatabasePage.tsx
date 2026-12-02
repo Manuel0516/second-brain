@@ -14,6 +14,7 @@ import type {
   ViewConfig,
   ViewType,
 } from '../types'
+import { CloseIcon } from '../../../components/CloseIcon'
 
 // A view that exists before the user saves any: not persisted until edited.
 const DEFAULT_VIEW: DatabaseView = {
@@ -210,7 +211,7 @@ export function DatabasePage({
                     event.key === 'Enter' && void removeView(item.id)
                   }
                 >
-                  ×
+                  <CloseIcon />
                 </span>
               )}
             </button>

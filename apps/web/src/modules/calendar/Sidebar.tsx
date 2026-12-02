@@ -16,6 +16,7 @@ import {
 } from './order'
 import type { CalendarData } from './types'
 import { ShareManager } from '../../components/ShareManager'
+import { CloseIcon } from '../../components/CloseIcon'
 
 const ROW_GAP = 2 // matches `.calendar-list { gap }` in styles.css
 
@@ -300,19 +301,7 @@ export function Sidebar({ calendars, onChanged, open = true, onClose }: Props) {
             size="md"
           />
           <IconButton
-            icon={
-              <svg
-                width="16"
-                height="16"
-                viewBox="0 0 20 20"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="1.8"
-                strokeLinecap="round"
-              >
-                <path d="M5 5l10 10M15 5L5 15" />
-              </svg>
-            }
+            icon={<CloseIcon size={16} />}
             label="Close navigation"
             onClick={() => onClose?.()}
             size="md"
@@ -335,17 +324,7 @@ export function Sidebar({ calendars, onChanged, open = true, onClose }: Props) {
                 setError('')
               }}
             >
-              <svg
-                width="16"
-                height="16"
-                viewBox="0 0 20 20"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="1.8"
-                strokeLinecap="round"
-              >
-                <path d="M5 5l10 10M15 5L5 15" />
-              </svg>
+              <CloseIcon size={16} />
             </button>
           </div>
           <Field label="Name">
@@ -466,19 +445,7 @@ export function Sidebar({ calendars, onChanged, open = true, onClose }: Props) {
                   <div className="cal-card-head">
                     <h3>Edit calendar</h3>
                     <IconButton
-                      icon={
-                        <svg
-                          width="16"
-                          height="16"
-                          viewBox="0 0 20 20"
-                          fill="none"
-                          stroke="currentColor"
-                          strokeWidth="1.8"
-                          strokeLinecap="round"
-                        >
-                          <path d="M5 5l10 10M15 5L5 15" />
-                        </svg>
-                      }
+                      icon={<CloseIcon size={16} />}
                       label="Close"
                       onClick={() => setMenuFor(null)}
                       size="sm"
@@ -543,19 +510,7 @@ export function Sidebar({ calendars, onChanged, open = true, onClose }: Props) {
                   <div className="cal-card-head">
                     <h3>Shared calendar</h3>
                     <IconButton
-                      icon={
-                        <svg
-                          width="16"
-                          height="16"
-                          viewBox="0 0 20 20"
-                          fill="none"
-                          stroke="currentColor"
-                          strokeWidth="1.8"
-                          strokeLinecap="round"
-                        >
-                          <path d="M5 5l10 10M15 5L5 15" />
-                        </svg>
-                      }
+                      icon={<CloseIcon size={16} />}
                       label="Close"
                       onClick={() => setMenuFor(null)}
                       size="sm"

@@ -155,23 +155,8 @@ export function GeneralSettings() {
   return (
     <div style={{ display: 'grid', gap: 16 }}>
       <div className="settings-header">
-        <h1
-          style={{
-            fontSize: 20,
-            fontWeight: 700,
-            color: 'var(--text-primary)',
-            margin: 0,
-          }}
-        >
-          General
-        </h1>
-        <p
-          style={{
-            fontSize: 13,
-            color: 'var(--text-secondary)',
-            margin: '4px 0 0',
-          }}
-        >
+        <h1 className="page-title">General</h1>
+        <p className="page-subtitle">
           Manage your profile, preferences, and account data.
         </p>
       </div>
@@ -196,92 +181,36 @@ export function GeneralSettings() {
         saving={profileSaving}
       >
         <div className="settings-field-row" style={{ display: 'grid', gap: 6 }}>
-          <label
-            htmlFor="settings-username"
-            style={{
-              fontSize: 10,
-              fontWeight: 600,
-              color: 'var(--text-tertiary)',
-              fontFamily: 'var(--font-mono)',
-              textTransform: 'uppercase',
-              letterSpacing: '0.05em',
-            }}
-          >
+          <label className="field-label" htmlFor="settings-username">
             Username
           </label>
           <input
+            className="input"
             id="settings-username"
             type="text"
             value={username}
             onChange={(e) => setUsername(e.target.value)}
-            style={{
-              minHeight: 38,
-              border: '1px solid var(--border-strong)',
-              borderRadius: 7,
-              background: 'var(--bg-elevated)',
-              color: 'var(--text-primary)',
-              fontSize: 13,
-              padding: '8px 10px',
-              outline: 'none',
-              transition: 'border-color .15s, box-shadow .15s',
-            }}
-            onFocus={(e) => {
-              e.currentTarget.style.borderColor = 'var(--accent)'
-              e.currentTarget.style.boxShadow = '0 0 0 3px var(--accent-tint)'
-            }}
-            onBlur={(e) => {
-              e.currentTarget.style.borderColor = 'var(--border-strong)'
-              e.currentTarget.style.boxShadow = 'none'
-            }}
           />
         </div>
         <div className="settings-field-row" style={{ display: 'grid', gap: 6 }}>
-          <label
-            htmlFor="settings-email"
-            style={{
-              fontSize: 10,
-              fontWeight: 600,
-              color: 'var(--text-tertiary)',
-              fontFamily: 'var(--font-mono)',
-              textTransform: 'uppercase',
-              letterSpacing: '0.05em',
-            }}
-          >
+          <label className="field-label" htmlFor="settings-email">
             Email
           </label>
           <input
+            className="input"
             id="settings-email"
             type="email"
             value={email}
             onChange={(e) => setEmail(e.target.value)}
-            style={{
-              minHeight: 38,
-              border: '1px solid var(--border-strong)',
-              borderRadius: 7,
-              background: 'var(--bg-elevated)',
-              color: 'var(--text-primary)',
-              fontSize: 13,
-              padding: '8px 10px',
-              outline: 'none',
-              transition: 'border-color .15s, box-shadow .15s',
-            }}
-            onFocus={(e) => {
-              e.currentTarget.style.borderColor = 'var(--accent)'
-              e.currentTarget.style.boxShadow = '0 0 0 3px var(--accent-tint)'
-            }}
-            onBlur={(e) => {
-              e.currentTarget.style.borderColor = 'var(--border-strong)'
-              e.currentTarget.style.boxShadow = 'none'
-            }}
           />
         </div>
         {profileError && (
-          <div role="alert" style={{ fontSize: 12, color: '#D9573F' }}>
+          <div className="form-error" role="alert">
             {profileError}
           </div>
         )}
         {profileSaved && (
-          <div role="status" style={{ fontSize: 12, color: '#2E9E6E' }}>
+          <div className="form-success" role="status">
             Saved ✓
           </div>
         )}
@@ -301,141 +230,54 @@ export function GeneralSettings() {
               className="settings-field-row"
               style={{ display: 'grid', gap: 6 }}
             >
-              <label
-                htmlFor="settings-current-pw"
-                style={{
-                  fontSize: 10,
-                  fontWeight: 600,
-                  color: 'var(--text-tertiary)',
-                  fontFamily: 'var(--font-mono)',
-                  textTransform: 'uppercase',
-                  letterSpacing: '0.05em',
-                }}
-              >
+              <label className="field-label" htmlFor="settings-current-pw">
                 Current password
               </label>
               <input
+                className="input"
                 id="settings-current-pw"
                 type="password"
                 value={currentPassword}
                 onChange={(e) => setCurrentPassword(e.target.value)}
-                style={{
-                  minHeight: 38,
-                  border: '1px solid var(--border-strong)',
-                  borderRadius: 7,
-                  background: 'var(--bg-elevated)',
-                  color: 'var(--text-primary)',
-                  fontSize: 13,
-                  padding: '8px 10px',
-                  outline: 'none',
-                  transition: 'border-color .15s, box-shadow .15s',
-                }}
-                onFocus={(e) => {
-                  e.currentTarget.style.borderColor = 'var(--accent)'
-                  e.currentTarget.style.boxShadow =
-                    '0 0 0 3px var(--accent-tint)'
-                }}
-                onBlur={(e) => {
-                  e.currentTarget.style.borderColor = 'var(--border-strong)'
-                  e.currentTarget.style.boxShadow = 'none'
-                }}
               />
             </div>
             <div
               className="settings-field-row"
               style={{ display: 'grid', gap: 6 }}
             >
-              <label
-                htmlFor="settings-new-pw"
-                style={{
-                  fontSize: 10,
-                  fontWeight: 600,
-                  color: 'var(--text-tertiary)',
-                  fontFamily: 'var(--font-mono)',
-                  textTransform: 'uppercase',
-                  letterSpacing: '0.05em',
-                }}
-              >
+              <label className="field-label" htmlFor="settings-new-pw">
                 New password
               </label>
               <input
+                className="input"
                 id="settings-new-pw"
                 type="password"
                 value={newPassword}
                 onChange={(e) => setNewPassword(e.target.value)}
-                style={{
-                  minHeight: 38,
-                  border: '1px solid var(--border-strong)',
-                  borderRadius: 7,
-                  background: 'var(--bg-elevated)',
-                  color: 'var(--text-primary)',
-                  fontSize: 13,
-                  padding: '8px 10px',
-                  outline: 'none',
-                  transition: 'border-color .15s, box-shadow .15s',
-                }}
-                onFocus={(e) => {
-                  e.currentTarget.style.borderColor = 'var(--accent)'
-                  e.currentTarget.style.boxShadow =
-                    '0 0 0 3px var(--accent-tint)'
-                }}
-                onBlur={(e) => {
-                  e.currentTarget.style.borderColor = 'var(--border-strong)'
-                  e.currentTarget.style.boxShadow = 'none'
-                }}
               />
             </div>
             <div
               className="settings-field-row"
               style={{ display: 'grid', gap: 6 }}
             >
-              <label
-                htmlFor="settings-confirm-pw"
-                style={{
-                  fontSize: 10,
-                  fontWeight: 600,
-                  color: 'var(--text-tertiary)',
-                  fontFamily: 'var(--font-mono)',
-                  textTransform: 'uppercase',
-                  letterSpacing: '0.05em',
-                }}
-              >
+              <label className="field-label" htmlFor="settings-confirm-pw">
                 Confirm new password
               </label>
               <input
+                className="input"
                 id="settings-confirm-pw"
                 type="password"
                 value={confirmPassword}
                 onChange={(e) => setConfirmPassword(e.target.value)}
-                style={{
-                  minHeight: 38,
-                  border: '1px solid var(--border-strong)',
-                  borderRadius: 7,
-                  background: 'var(--bg-elevated)',
-                  color: 'var(--text-primary)',
-                  fontSize: 13,
-                  padding: '8px 10px',
-                  outline: 'none',
-                  transition: 'border-color .15s, box-shadow .15s',
-                }}
-                onFocus={(e) => {
-                  e.currentTarget.style.borderColor = 'var(--accent)'
-                  e.currentTarget.style.boxShadow =
-                    '0 0 0 3px var(--accent-tint)'
-                }}
-                onBlur={(e) => {
-                  e.currentTarget.style.borderColor = 'var(--border-strong)'
-                  e.currentTarget.style.boxShadow = 'none'
-                }}
               />
             </div>
             {passwordError && (
-              <div role="alert" style={{ fontSize: 12, color: '#D9573F' }}>
+              <div className="form-error" role="alert">
                 {passwordError}
               </div>
             )}
             {passwordSaved && (
-              <div role="status" style={{ fontSize: 12, color: '#2E9E6E' }}>
+              <div className="form-success" role="status">
                 Password updated ✓
               </div>
             )}
@@ -446,17 +288,7 @@ export function GeneralSettings() {
       {/* Appearance */}
       <SettingsCard title="Appearance">
         <div className="settings-field-row" style={{ display: 'grid', gap: 6 }}>
-          <span
-            id="settings-style-label"
-            style={{
-              fontSize: 10,
-              fontWeight: 600,
-              color: 'var(--text-tertiary)',
-              fontFamily: 'var(--font-mono)',
-              textTransform: 'uppercase',
-              letterSpacing: '0.05em',
-            }}
-          >
+          <span className="field-label" id="settings-style-label">
             Style
           </span>
           <div role="group" aria-labelledby="settings-style-label">
@@ -469,17 +301,7 @@ export function GeneralSettings() {
           </div>
         </div>
         <div className="settings-field-row" style={{ display: 'grid', gap: 6 }}>
-          <span
-            id="settings-theme-label"
-            style={{
-              fontSize: 10,
-              fontWeight: 600,
-              color: 'var(--text-tertiary)',
-              fontFamily: 'var(--font-mono)',
-              textTransform: 'uppercase',
-              letterSpacing: '0.05em',
-            }}
-          >
+          <span className="field-label" id="settings-theme-label">
             Color mode
           </span>
           <div role="group" aria-labelledby="settings-theme-label">
@@ -496,42 +318,15 @@ export function GeneralSettings() {
       {/* Preferences */}
       <SettingsCard title="Preferences">
         <div className="settings-field-row" style={{ display: 'grid', gap: 6 }}>
-          <label
-            htmlFor="settings-tz"
-            style={{
-              fontSize: 10,
-              fontWeight: 600,
-              color: 'var(--text-tertiary)',
-              fontFamily: 'var(--font-mono)',
-              textTransform: 'uppercase',
-              letterSpacing: '0.05em',
-            }}
-          >
+          <label className="field-label" htmlFor="settings-tz">
             Timezone
           </label>
           <select
+            className="input"
             id="settings-tz"
             value={settings.timezone}
             onChange={(e) => patch({ timezone: e.target.value })}
-            style={{
-              minHeight: 38,
-              border: '1px solid var(--border-strong)',
-              borderRadius: 7,
-              background: 'var(--bg-elevated)',
-              color: 'var(--text-primary)',
-              fontSize: 13,
-              padding: '8px 10px',
-              outline: 'none',
-              cursor: 'pointer',
-            }}
-            onFocus={(e) => {
-              e.currentTarget.style.borderColor = 'var(--accent)'
-              e.currentTarget.style.boxShadow = '0 0 0 3px var(--accent-tint)'
-            }}
-            onBlur={(e) => {
-              e.currentTarget.style.borderColor = 'var(--border-strong)'
-              e.currentTarget.style.boxShadow = 'none'
-            }}
+            style={{ cursor: 'pointer' }}
           >
             {COMMON_TZ.map((tz) => (
               <option key={tz} value={tz}>
@@ -549,37 +344,12 @@ export function GeneralSettings() {
 
       {/* Data & account */}
       <SettingsCard title="Data & account">
-        <button
-          onClick={handleExport}
-          style={{
-            height: 38,
-            padding: '0 14px',
-            border: '1px solid var(--border-strong)',
-            borderRadius: 8,
-            background: 'var(--bg-raised)',
-            color: 'var(--text-primary)',
-            fontSize: 13,
-            cursor: 'pointer',
-            textAlign: 'left',
-          }}
-        >
+        <button className="settings-row-button" onClick={handleExport}>
           Export all data
         </button>
         <button
           onClick={handleLogout}
-          className="danger"
-          style={{
-            height: 38,
-            padding: '0 14px',
-            border: '1px solid var(--border-strong)',
-            borderRadius: 8,
-            background: 'transparent',
-            color: '#D9573F',
-            fontSize: 13,
-            cursor: 'pointer',
-            fontWeight: 500,
-            textAlign: 'left',
-          }}
+          className="danger settings-row-button-danger"
         >
           Log out
         </button>

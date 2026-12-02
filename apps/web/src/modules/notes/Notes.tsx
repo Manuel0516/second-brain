@@ -20,10 +20,7 @@ function NotesSkeleton({ type }: { type: 'overview' | 'page' }) {
         <div className="skeleton" style={{ height: 14, width: 160 }} />
         {/* Icon + title head */}
         <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-          <div
-            className="skeleton"
-            style={{ width: 40, height: 40, borderRadius: 'var(--r-md)' }}
-          />
+          <div className="skeleton notes-skeleton-icon" />
           <div className="skeleton" style={{ height: 34, width: 300 }} />
         </div>
         {/* Content lines */}
@@ -51,10 +48,7 @@ function NotesSkeleton({ type }: { type: 'overview' | 'page' }) {
             padding: '6px 10px',
           }}
         >
-          <div
-            className="skeleton"
-            style={{ width: 20, height: 20, borderRadius: 'var(--r-sm)' }}
-          />
+          <div className="skeleton notes-skeleton-glyph" />
           <div className="skeleton" style={{ height: 14, width: 180 }} />
         </div>
       ))}
@@ -348,6 +342,7 @@ export function Notes() {
               </h2>
             </div>
             <button
+              className="notes-new-page-fab"
               ref={newPageRef}
               type="button"
               aria-label="New page"
@@ -355,23 +350,7 @@ export function Notes() {
               onClick={() =>
                 setCreateMenu(createMenu === 'topbar' ? null : 'topbar')
               }
-              style={{
-                position: 'absolute',
-                top: isMobile ? 12 : 14,
-                right: isMobile ? 14 : 20,
-                width: 26,
-                height: 26,
-                background: 'var(--accent-tint)',
-                border: '1px solid var(--accent-tint-border)',
-                borderRadius: 8,
-                color: 'var(--accent)',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                cursor: 'pointer',
-                transition: 'background .15s',
-                zIndex: 4,
-              }}
+              style={{ top: isMobile ? 12 : 14, right: isMobile ? 14 : 20 }}
             >
               <svg
                 width="14"

@@ -14,6 +14,7 @@ import { deleteExercise } from './api'
 import { ConfirmDialog } from '../../components/ConfirmDialog'
 import { useSettings } from '../../context/SettingsContext'
 import { toDisplayWeight } from './units'
+import { CloseIcon } from '../../components/CloseIcon'
 
 interface PR {
   reps: number
@@ -169,30 +170,8 @@ export function ExerciseStats({ exerciseId, onClose }: Props) {
     }
   }
 
-  if (loading)
-    return (
-      <div
-        style={{
-          padding: '20px',
-          color: 'var(--text-tertiary)',
-          fontSize: '13px',
-        }}
-      >
-        Loading stats…
-      </div>
-    )
-  if (!stats)
-    return (
-      <div
-        style={{
-          padding: '20px',
-          color: 'var(--text-tertiary)',
-          fontSize: '13px',
-        }}
-      >
-        No data available.
-      </div>
-    )
+  if (loading) return <div className="fit-stats-message">Loading stats…</div>
+  if (!stats) return <div className="fit-stats-message">No data available.</div>
 
   return (
     <div
@@ -211,70 +190,27 @@ export function ExerciseStats({ exerciseId, onClose }: Props) {
         }}
       >
         <div>
-          <h3
-            style={{
-              fontSize: '18px',
-              fontWeight: 700,
-              color: 'var(--text-primary)',
-              margin: '0 0 4px',
-            }}
-          >
-            {stats.exercise.name}
-          </h3>
-          <p
-            style={{
-              fontSize: '12px',
-              color: 'var(--text-tertiary)',
-              margin: 0,
-            }}
-          >
+          <h3 className="fit-stats-title">{stats.exercise.name}</h3>
+          <p className="fit-stats-subtitle">
             {stats.exercise.category} · Last {statsRangeLabel(statsDays)}
           </p>
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
           <button
+            className="fit-stats-delete"
             onClick={() => setConfirmOpen(true)}
             disabled={deleting}
             title="Delete exercise"
-            style={{
-              background: 'none',
-              border: '1px solid transparent',
-              color: '#d9573f',
-              cursor: deleting ? 'not-allowed' : 'pointer',
-              fontSize: '12px',
-              padding: '6px 10px',
-              borderRadius: 'var(--r-sm)',
-              opacity: deleting ? 0.5 : 1,
-            }}
           >
             Delete
           </button>
-          <button
-            onClick={onClose}
-            style={{
-              background: 'none',
-              border: 'none',
-              color: 'var(--text-tertiary)',
-              cursor: 'pointer',
-              fontSize: '14px',
-            }}
-          >
-            ✕
+          <button className="fit-stats-close" onClick={onClose}>
+            <CloseIcon />
           </button>
         </div>
       </div>
 
-      {deleteError && (
-        <p
-          style={{
-            color: '#d9573f',
-            fontSize: '12px',
-            margin: '0 0 16px',
-          }}
-        >
-          {deleteError}
-        </p>
-      )}
+      {deleteError && <p className="fit-stats-error">{deleteError}</p>}
 
       {stats.category === 'cardio' ? (
         <>
@@ -287,52 +223,25 @@ export function ExerciseStats({ exerciseId, onClose }: Props) {
               <div style={tileLabelStyle}>Total distance</div>
               <div className="fit-stat-tile-value" style={tileValueStyle}>
                 {stats.total_distance_km ?? 0}
-                <span
-                  style={{
-                    fontSize: '13px',
-                    fontWeight: 400,
-                    color: 'var(--text-tertiary)',
-                    marginLeft: '4px',
-                  }}
-                >
-                  km
-                </span>
+                <span className="fit-stat-unit">km</span>
               </div>
             </div>
             <div className="fit-stat-tile" style={tileStyle}>
               <div style={tileLabelStyle}>Total time</div>
               <div className="fit-stat-tile-value" style={tileValueStyle}>
                 {stats.total_duration_min ?? 0}
-                <span
-                  style={{
-                    fontSize: '13px',
-                    fontWeight: 400,
-                    color: 'var(--text-tertiary)',
-                    marginLeft: '4px',
-                  }}
-                >
-                  min
-                </span>
+                <span className="fit-stat-unit">min</span>
               </div>
             </div>
             <div className="fit-stat-tile" style={tileStyle}>
               <div style={tileLabelStyle}>Best pace</div>
               <div
-                className="fit-stat-tile-value"
-                style={{ ...tileValueStyle, color: 'var(--text-primary)' }}
+                className="fit-stat-tile-value fit-stat-value-strong"
+                style={{ ...tileValueStyle }}
               >
                 {stats.best_pace_min_per_km ?? '—'}
                 {stats.best_pace_min_per_km != null && (
-                  <span
-                    style={{
-                      fontSize: '13px',
-                      fontWeight: 400,
-                      color: 'var(--text-tertiary)',
-                      marginLeft: '4px',
-                    }}
-                  >
-                    min/km
-                  </span>
+                  <span className="fit-stat-unit">min/km</span>
                 )}
               </div>
             </div>
@@ -445,14 +354,7 @@ export function ExerciseStats({ exerciseId, onClose }: Props) {
           {stats.distance_over_time.length <= 1 &&
             stats.pace_over_time.length <= 1 &&
             stats.weekly.length <= 1 && (
-              <p
-                style={{
-                  color: 'var(--text-tertiary)',
-                  fontSize: '13px',
-                  textAlign: 'center',
-                  padding: '40px 0',
-                }}
-              >
+              <p className="fit-stats-empty">
                 No data for this exercise yet. Log some sets to see stats.
               </p>
             )}
@@ -469,35 +371,19 @@ export function ExerciseStats({ exerciseId, onClose }: Props) {
                 <div style={tileLabelStyle}>Estimated 1RM</div>
                 <div className="fit-stat-tile-value" style={tileValueStyle}>
                   {toDisplayWeight(stats.estimated_1rm, weightUnit)}
-                  <span
-                    style={{
-                      fontSize: '13px',
-                      fontWeight: 400,
-                      color: 'var(--text-tertiary)',
-                      marginLeft: '4px',
-                    }}
-                  >
-                    {weightUnit}
-                  </span>
+                  <span className="fit-stat-unit">{weightUnit}</span>
                 </div>
               </div>
               <div className="fit-stat-tile" style={tileStyle}>
                 <div style={tileLabelStyle}>Best Set</div>
                 <div
-                  className="fit-stat-tile-value"
-                  style={{ ...tileValueStyle, color: 'var(--text-primary)' }}
+                  className="fit-stat-tile-value fit-stat-value-strong"
+                  style={{ ...tileValueStyle }}
                 >
                   {stats.personal_records.length > 0
                     ? `${toDisplayWeight(stats.personal_records[stats.personal_records.length - 1].max_weight, weightUnit)}`
                     : '—'}
-                  <span
-                    style={{
-                      fontSize: '13px',
-                      fontWeight: 400,
-                      color: 'var(--text-tertiary)',
-                      marginLeft: '4px',
-                    }}
-                  >
+                  <span className="fit-stat-unit">
                     {stats.personal_records.length > 0
                       ? `×${stats.personal_records[stats.personal_records.length - 1].reps}`
                       : ''}{' '}
@@ -512,57 +398,11 @@ export function ExerciseStats({ exerciseId, onClose }: Props) {
           {stats.personal_records.length > 0 && (
             <div style={{ marginBottom: '24px' }}>
               <h4 style={sectionTitleStyle}>Personal Records</h4>
-              <div
-                style={{
-                  background: 'var(--bg-elevated)',
-                  border: '1px solid var(--border)',
-                  borderRadius: '10px',
-                  overflow: 'hidden',
-                }}
-              >
-                <div
-                  style={{
-                    display: 'grid',
-                    gridTemplateColumns: '1fr 1fr 1fr',
-                    padding: '8px 14px',
-                    borderBottom: '1px solid var(--border)',
-                  }}
-                >
-                  <span
-                    style={{
-                      fontFamily: 'var(--font-mono)',
-                      fontSize: '10px',
-                      color: 'var(--text-tertiary)',
-                      textTransform: 'uppercase',
-                      letterSpacing: '.05em',
-                    }}
-                  >
-                    Reps
-                  </span>
-                  <span
-                    style={{
-                      fontFamily: 'var(--font-mono)',
-                      fontSize: '10px',
-                      color: 'var(--text-tertiary)',
-                      textTransform: 'uppercase',
-                      letterSpacing: '.05em',
-                      textAlign: 'center',
-                    }}
-                  >
-                    Weight
-                  </span>
-                  <span
-                    style={{
-                      fontFamily: 'var(--font-mono)',
-                      fontSize: '10px',
-                      color: 'var(--text-tertiary)',
-                      textTransform: 'uppercase',
-                      letterSpacing: '.05em',
-                      textAlign: 'right',
-                    }}
-                  >
-                    Date
-                  </span>
+              <div className="fit-stats-table">
+                <div className="fit-stats-table-head">
+                  <span className="fit-stats-th">Reps</span>
+                  <span className="fit-stats-th-center">Weight</span>
+                  <span className="fit-stats-th-right">Date</span>
                 </div>
                 {stats.personal_records.map((pr, i) => (
                   <div
@@ -573,33 +413,11 @@ export function ExerciseStats({ exerciseId, onClose }: Props) {
                       padding: '7px 14px',
                     }}
                   >
-                    <span
-                      style={{
-                        fontSize: '13px',
-                        fontWeight: 600,
-                        color: 'var(--text-primary)',
-                      }}
-                    >
-                      {pr.reps}
-                    </span>
-                    <span
-                      style={{
-                        fontSize: '13px',
-                        color: 'var(--text-primary)',
-                        textAlign: 'center',
-                        fontFamily: 'var(--font-mono)',
-                      }}
-                    >
+                    <span className="fit-stats-td-name">{pr.reps}</span>
+                    <span className="fit-stats-td-center">
                       {toDisplayWeight(pr.max_weight, weightUnit)} {weightUnit}
                     </span>
-                    <span
-                      style={{
-                        fontSize: '11px',
-                        color: 'var(--text-tertiary)',
-                        textAlign: 'right',
-                        fontFamily: 'var(--font-mono)',
-                      }}
-                    >
+                    <span className="fit-stats-td-right">
                       {new Date(pr.date).toLocaleDateString('en-US', {
                         month: 'short',
                         day: 'numeric',
@@ -692,14 +510,7 @@ export function ExerciseStats({ exerciseId, onClose }: Props) {
           {stats.personal_records.length === 0 &&
             stats.volume_by_week.length <= 1 &&
             stats.progression.length <= 1 && (
-              <p
-                style={{
-                  color: 'var(--text-tertiary)',
-                  fontSize: '13px',
-                  textAlign: 'center',
-                  padding: '40px 0',
-                }}
-              >
+              <p className="fit-stats-empty">
                 No data for this exercise yet. Log some sets to see stats.
               </p>
             )}

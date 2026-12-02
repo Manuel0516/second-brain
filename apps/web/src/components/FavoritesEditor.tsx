@@ -23,20 +23,7 @@ function EmojiTile({
   onRemove: () => void
 }) {
   return (
-    <div
-      className="fav-tile"
-      style={{
-        width: 36,
-        height: 36,
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        borderRadius: 'var(--r-sm)',
-        background: 'var(--bg-raised)',
-        border: '1px solid var(--border-strong)',
-        fontSize: 18,
-      }}
-    >
+    <div className="fav-tile fav-tile-emoji">
       <span className="event-icon-glyph">{emoji}</span>
       <button
         type="button"
@@ -58,17 +45,7 @@ function ColorSwatch({
   onRemove: () => void
 }) {
   return (
-    <div
-      className="fav-tile"
-      style={{
-        width: 21,
-        height: 21,
-        borderRadius: '50%',
-        background: color,
-        flexShrink: 0,
-        boxShadow: '0 0 0 1px var(--border-strong)',
-      }}
-    >
+    <div className="fav-tile fav-tile-color" style={{ background: color }}>
       <button
         type="button"
         className="fav-remove"
@@ -91,18 +68,10 @@ function CoverTile({
   const isGradient = cover.startsWith('gradient:')
   return (
     <div
-      className="fav-tile"
+      className="fav-tile fav-tile-cover"
       style={{
-        width: 64,
-        height: 40,
-        borderRadius: 'var(--r-sm)',
-        border: '1px solid var(--border-strong)',
         backgroundImage: isGradient ? undefined : `url("${cover}")`,
-        backgroundSize: 'cover',
-        backgroundPosition: 'center',
         backgroundColor: isGradient ? 'var(--bg-raised)' : undefined,
-        backgroundRepeat: 'no-repeat',
-        flexShrink: 0,
       }}
     >
       <button
@@ -161,21 +130,7 @@ export function FavoriteEmojiEditor({
           onRemove={() => remove(i)}
         />
       ))}
-      <div
-        className="editor-icon-custom"
-        style={{
-          width: 36,
-          height: 36,
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          borderRadius: 'var(--r-sm)',
-          border: '1px dashed var(--border-strong)',
-          background: 'transparent',
-          cursor: 'pointer',
-          position: 'relative',
-        }}
-      >
+      <div className="editor-icon-custom">
         <input
           ref={inputRef}
           type="text"
@@ -190,17 +145,7 @@ export function FavoriteEmojiEditor({
           aria-label="Add emoji"
           placeholder="➕"
           maxLength={8}
-          className="event-icon-glyph"
-          style={{
-            border: 'none',
-            background: 'transparent',
-            textAlign: 'center',
-            fontSize: 16,
-            color: 'var(--text-secondary)',
-            outline: 'none',
-            fontFamily:
-              '"Symbols Nerd Font", "Apple Color Emoji", "Segoe UI Emoji", sans-serif',
-          }}
+          className="event-icon-glyph fav-emoji-input"
           onFocus={(e) => {
             e.currentTarget.parentElement!.style.borderColor = 'var(--accent)'
           }}
@@ -256,22 +201,7 @@ export function FavoriteColorEditor({
           onRemove={() => remove(i)}
         />
       ))}
-      <label
-        className="color-custom"
-        title="Add colour"
-        style={{
-          width: 21,
-          height: 21,
-          borderRadius: '50%',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          cursor: 'pointer',
-          background: 'var(--bg-elevated)',
-          border: '1px dashed var(--border-strong)',
-          position: 'relative',
-        }}
-      >
+      <label className="color-custom fav-color-custom" title="Add colour">
         <input
           type="color"
           aria-label="Add colour"
@@ -285,11 +215,7 @@ export function FavoriteColorEditor({
             height: '100%',
           }}
         />
-        <span
-          style={{ fontSize: 11, color: 'var(--text-tertiary)', lineHeight: 1 }}
-        >
-          +
-        </span>
+        <span className="fav-hint">+</span>
       </label>
     </div>
   )
@@ -340,6 +266,7 @@ export function FavoriteCoverEditor({
         ))}
       </div>
       <input
+        className="input"
         type="url"
         value={input}
         onChange={(e) => setInput(e.target.value)}
@@ -352,16 +279,6 @@ export function FavoriteCoverEditor({
         onBlur={add}
         placeholder="Paste image URL, press Enter…"
         aria-label="Add favourite cover image URL"
-        style={{
-          minHeight: 38,
-          border: '1px solid var(--border-strong)',
-          borderRadius: 7,
-          background: 'var(--bg-elevated)',
-          color: 'var(--text-primary)',
-          fontSize: 13,
-          padding: '8px 10px',
-          outline: 'none',
-        }}
       />
     </div>
   )

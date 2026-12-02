@@ -65,26 +65,11 @@ export function WeekStrip({ weekDays }: Props) {
 
         return (
           <div
+            className="fit-week-day"
             key={d.day}
-            style={{
-              flex: 1,
-              padding: '10px 6px',
-              background: bg,
-              border,
-              borderRadius: '9px',
-              textAlign: 'center',
-              opacity,
-            }}
+            style={{ background: bg, border, opacity }}
           >
-            <div
-              style={{
-                fontFamily: 'var(--font-mono)',
-                fontSize: '10px',
-                color: dayColor,
-                fontWeight: 600,
-                marginBottom: '5px',
-              }}
-            >
+            <div className="fit-week-day-label" style={{ color: dayColor }}>
               {d.day}
             </div>
             {isDone ? (
@@ -118,13 +103,7 @@ export function WeekStrip({ weekDays }: Props) {
             ) : (
               <div style={{ height: '14px' }} />
             )}
-            <div
-              style={{
-                fontSize: '10px',
-                color: typeColor,
-                marginTop: '4px',
-              }}
-            >
+            <div className="fit-week-day-type" style={{ color: typeColor }}>
               {type}
             </div>
           </div>

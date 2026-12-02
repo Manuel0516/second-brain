@@ -15,6 +15,7 @@ import type {
   ActiveSet,
 } from './exerciseLibrary'
 import { fetchExercises, type Exercise } from './api'
+import { CloseIcon } from '../../components/CloseIcon'
 
 interface Props {
   session: ActiveSession
@@ -360,7 +361,7 @@ export function LiveSession({
                     aria-label={`Remove ${exercise.name} from session`}
                     onClick={() => removeExercise(exerciseIndex)}
                   >
-                    ×
+                    <CloseIcon />
                   </button>
                   <button
                     className="fit-secondary-button"
@@ -401,7 +402,7 @@ export function LiveSession({
                           onFocus={() => setRevealedSet(noteKey)}
                           onClick={() => removeSet(exerciseIndex, setIndex)}
                         >
-                          ×
+                          <CloseIcon />
                         </button>
                         <div
                           className={`fit-live-row${set.done ? ' done' : ''}`}
@@ -468,9 +469,8 @@ export function LiveSession({
                             <>
                               <div className="fit-live-cell">
                                 <input
-                                  type="number"
+                                  type="text"
                                   inputMode="decimal"
-                                  step="0.01"
                                   value={set.w}
                                   placeholder="-"
                                   aria-label={`${exercise.name} set ${setIndex + 1} weight`}
@@ -657,7 +657,7 @@ export function LiveSession({
             </button>
           </div>
           <div className="fit-ex-grid">
-            {mergeExerciseCandidates(dbExercises, session.type)
+            {mergeExerciseCandidates(dbExercises)
               .filter((candidate) =>
                 candidate.name
                   .toLowerCase()

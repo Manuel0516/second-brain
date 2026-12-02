@@ -32,17 +32,6 @@ const labelStyle: React.CSSProperties = {
   letterSpacing: '0.05em',
 }
 
-const inputStyle: React.CSSProperties = {
-  minHeight: 38,
-  border: '1px solid var(--border-strong)',
-  borderRadius: 7,
-  background: 'var(--bg-elevated)',
-  color: 'var(--text-primary)',
-  fontSize: 13,
-  padding: '8px 10px',
-  outline: 'none',
-}
-
 const buttonStyle: React.CSSProperties = {
   height: 34,
   padding: '0 14px',
@@ -331,12 +320,9 @@ export function CalendarIntegrations({ calendars, onChanged }: Props) {
     <>
       {(error || notice) && (
         <p
+          className="form-status"
           role={error ? 'alert' : 'status'}
-          style={{
-            margin: 0,
-            fontSize: 12,
-            color: error ? '#D9573F' : '#2E9E6E',
-          }}
+          style={{ color: error ? '#D9573F' : '#2E9E6E' }}
         >
           {error || notice}
         </p>
@@ -348,19 +334,11 @@ export function CalendarIntegrations({ calendars, onChanged }: Props) {
         description="Two-way sync with your Google calendars."
       >
         {status && !status.configured ? (
-          <p
-            style={{ margin: 0, fontSize: 13, color: 'var(--text-secondary)' }}
-          >
+          <p className="integration-help">
             Google sync is not configured on this server. Set{' '}
-            <code style={{ font: '12px var(--font-mono)' }}>
-              GOOGLE_CLIENT_ID
-            </code>
-            ,{' '}
-            <code style={{ font: '12px var(--font-mono)' }}>
-              GOOGLE_CLIENT_SECRET
-            </code>{' '}
-            and{' '}
-            <code style={{ font: '12px var(--font-mono)' }}>
+            <code className="integration-code">GOOGLE_CLIENT_ID</code>,{' '}
+            <code className="integration-code">GOOGLE_CLIENT_SECRET</code> and{' '}
+            <code className="integration-code">
               GOOGLE_TOKEN_ENCRYPTION_KEY
             </code>{' '}
             to enable it.
@@ -404,17 +382,9 @@ export function CalendarIntegrations({ calendars, onChanged }: Props) {
             <div style={{ display: 'grid', gap: 4 }}>
               {picker.map((remote) => (
                 <label
+                  className="integration-remote-row"
                   key={remote.id}
                   style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: 10,
-                    minHeight: 44,
-                    padding: '0 10px',
-                    border: '1px solid var(--border)',
-                    borderRadius: 'var(--r-md)',
-                    background: 'var(--bg-elevated)',
-                    fontSize: 13,
                     color: remote.already_synced
                       ? 'var(--text-tertiary)'
                       : 'var(--text-primary)',
@@ -435,14 +405,9 @@ export function CalendarIntegrations({ calendars, onChanged }: Props) {
                     }
                   />
                   <span
+                    className="integration-swatch"
                     aria-hidden="true"
-                    style={{
-                      width: 12,
-                      height: 12,
-                      borderRadius: 4,
-                      background: remote.color,
-                      flex: '0 0 auto',
-                    }}
+                    style={{ background: remote.color }}
                   />
                   <span
                     style={{
@@ -519,13 +484,13 @@ export function CalendarIntegrations({ calendars, onChanged }: Props) {
               Feed URL
             </label>
             <input
+              className="input"
               id="ics-feed-url"
               type="url"
               required
               placeholder="https://example.com/calendar.ics"
               value={icsUrl}
               onChange={(e) => setIcsUrl(e.target.value)}
-              style={inputStyle}
             />
           </div>
           <div
@@ -544,12 +509,12 @@ export function CalendarIntegrations({ calendars, onChanged }: Props) {
                 Name
               </label>
               <input
+                className="input"
                 id="ics-feed-name"
                 required
                 placeholder="University timetable"
                 value={icsName}
                 onChange={(e) => setIcsName(e.target.value)}
-                style={inputStyle}
               />
             </div>
             <div
@@ -634,48 +599,17 @@ export function CalendarIntegrations({ calendars, onChanged }: Props) {
         >
           <div style={{ display: 'grid', gap: 4 }}>
             {synced.map((calendar) => (
-              <div
-                key={calendar.id}
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: 10,
-                  minHeight: 44,
-                  padding: '4px 10px',
-                  border: '1px solid var(--border)',
-                  borderRadius: 'var(--r-md)',
-                  background: 'var(--bg-elevated)',
-                  flexWrap: 'wrap',
-                }}
-              >
+              <div className="integration-calendar-row" key={calendar.id}>
                 <span
+                  className="integration-swatch"
                   aria-hidden="true"
-                  style={{
-                    width: 12,
-                    height: 12,
-                    borderRadius: 4,
-                    background: calendar.color,
-                    flex: '0 0 auto',
-                  }}
+                  style={{ background: calendar.color }}
                 />
                 <div style={{ flex: 1, minWidth: 120, display: 'grid' }}>
-                  <span
-                    style={{
-                      fontSize: 13,
-                      color: 'var(--text-primary)',
-                      overflow: 'hidden',
-                      textOverflow: 'ellipsis',
-                      whiteSpace: 'nowrap',
-                    }}
-                  >
+                  <span className="integration-calendar-name">
                     {calendar.name}
                   </span>
-                  <span
-                    style={{
-                      font: '10px var(--font-mono)',
-                      color: 'var(--text-tertiary)',
-                    }}
-                  >
+                  <span className="integration-calendar-meta">
                     {calendar.source === 'google' ? 'Google' : 'ICS'} ·{' '}
                     {calendar.source === 'google'
                       ? calendar.sync_direction === 'push'

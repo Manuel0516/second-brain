@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { notesApi } from './api'
 import { PageView } from './PageView'
 import type { Backlink, Page } from './types'
+import { CloseIcon } from '../../components/CloseIcon'
 
 export interface NotesPagePaneProps {
   pageId: string
@@ -170,18 +171,7 @@ export function NotesPagePane({
             aria-label="Close note"
             onClick={onClose}
           >
-            <svg
-              width="14"
-              height="14"
-              viewBox="0 0 20 20"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="1.8"
-              strokeLinecap="round"
-              aria-hidden="true"
-            >
-              <path d="M5 5l10 10M15 5L5 15" />
-            </svg>
+            <CloseIcon />
           </button>
         )}
       </header>

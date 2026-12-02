@@ -63,44 +63,9 @@ export function Login() {
     }
   }
 
-  const inputStyle: React.CSSProperties = {
-    display: 'block',
-    width: '100%',
-    padding: '10px 13px',
-    background: 'var(--bg-raised)',
-    border: '1px solid var(--border-strong)',
-    borderRadius: 8,
-    color: 'var(--text-primary)',
-    fontSize: 13.5,
-    outline: 'none',
-    transition: 'border-color .2s',
-    marginBottom: 9,
-  }
-
   return (
-    <div
-      style={{
-        position: 'fixed',
-        inset: 0,
-        zIndex: 200,
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        background: 'var(--bg-base)',
-        animation: 'fadeUp .35s ease both',
-      }}
-    >
-      <div
-        style={{
-          width: 352,
-          background: 'var(--bg-elevated)',
-          border: '1px solid var(--border-strong)',
-          borderRadius: 14,
-          padding: '42px 32px',
-          textAlign: 'center',
-          animation: 'springIn .5s cubic-bezier(.16,1,.3,1) both',
-        }}
-      >
+    <div className="login-overlay">
+      <div className="login-card">
         {/* Logo */}
         <div
           style={{
@@ -118,44 +83,11 @@ export function Login() {
           />
         </div>
 
-        <h1
-          style={{
-            fontSize: 17,
-            fontWeight: 700,
-            letterSpacing: '-0.015em',
-            marginBottom: 5,
-            color: 'var(--text-primary)',
-          }}
-        >
-          Second Brain
-        </h1>
-        <p
-          style={{
-            fontFamily: 'JetBrains Mono, monospace',
-            fontSize: 10.5,
-            color: 'var(--text-tertiary)',
-            letterSpacing: '.07em',
-            textTransform: 'uppercase',
-            marginBottom: 30,
-          }}
-        >
-          Private · Sign in to continue
-        </p>
+        <h1 className="login-title">Second Brain</h1>
+        <p className="login-subtitle">Private · Sign in to continue</p>
 
         {error && (
-          <div
-            role="alert"
-            style={{
-              marginBottom: 14,
-              padding: '9px 13px',
-              background: 'rgba(244,63,94,0.1)',
-              border: '1px solid rgba(244,63,94,0.3)',
-              borderRadius: 8,
-              fontSize: 12.5,
-              color: '#f87171',
-              textAlign: 'left',
-            }}
-          >
+          <div className="login-error" role="alert">
             {error}
           </div>
         )}
@@ -188,13 +120,7 @@ export function Login() {
                 placeholder="you@domain.com"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                style={inputStyle}
-                onFocus={(e) =>
-                  (e.currentTarget.style.borderColor = 'var(--accent)')
-                }
-                onBlur={(e) =>
-                  (e.currentTarget.style.borderColor = 'var(--border-strong)')
-                }
+                className="login-input"
               />
               <label
                 htmlFor="password"
@@ -214,27 +140,14 @@ export function Login() {
                 placeholder="Password"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                style={{ ...inputStyle, marginBottom: 16 }}
-                onFocus={(e) =>
-                  (e.currentTarget.style.borderColor = 'var(--accent)')
-                }
-                onBlur={(e) =>
-                  (e.currentTarget.style.borderColor = 'var(--border-strong)')
-                }
+                className="login-input login-input-last"
               />
             </>
           )}
 
           {totpRequired && (
             <>
-              <p
-                style={{
-                  fontSize: 12.5,
-                  color: 'var(--text-secondary)',
-                  marginBottom: 12,
-                  textAlign: 'left',
-                }}
-              >
+              <p className="login-hint">
                 Enter the 6-digit code from your authenticator app
               </p>
               <label
@@ -248,6 +161,7 @@ export function Login() {
                 Authenticator code
               </label>
               <input
+                className="login-input login-code-input"
                 id="totp"
                 ref={totpInputRef}
                 type="text"
@@ -257,67 +171,25 @@ export function Login() {
                 placeholder="000000"
                 value={totp}
                 onChange={(e) => setTotp(e.target.value.replace(/\D/g, ''))}
-                style={{
-                  ...inputStyle,
-                  textAlign: 'center',
-                  fontSize: 20,
-                  letterSpacing: '0.25em',
-                  fontFamily: 'JetBrains Mono, monospace',
-                  marginBottom: 16,
-                }}
-                onFocus={(e) =>
-                  (e.currentTarget.style.borderColor = 'var(--accent)')
-                }
-                onBlur={(e) =>
-                  (e.currentTarget.style.borderColor = 'var(--border-strong)')
-                }
               />
             </>
           )}
 
           <button
+            className="login-submit"
             type="submit"
             disabled={loading || success || (totpRequired && totp.length !== 6)}
             style={{
-              width: '100%',
-              height: 40,
               background: success
                 ? '#43C58A'
                 : loading
                   ? 'color-mix(in srgb, var(--text-primary) 50%, transparent)'
                   : 'var(--text-primary)',
               color: success ? '#fff' : 'var(--bg-base)',
-              border: 'none',
-              borderRadius: 8,
-              fontSize: 13.5,
-              fontWeight: 600,
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              gap: 8,
               cursor: loading || success ? 'default' : 'pointer',
-              transition: 'background .25s, transform .1s',
             }}
-            onMouseDown={(e) =>
-              !loading &&
-              !success &&
-              (e.currentTarget.style.transform = 'scale(.97)')
-            }
-            onMouseUp={(e) => (e.currentTarget.style.transform = 'scale(1)')}
           >
-            {loading && (
-              <div
-                aria-hidden="true"
-                style={{
-                  width: 14,
-                  height: 14,
-                  border: '2px solid rgba(0,0,0,.2)',
-                  borderTopColor: 'var(--bg-base)',
-                  borderRadius: '50%',
-                  animation: 'spin .5s linear infinite',
-                }}
-              />
-            )}
+            {loading && <div className="login-spinner" aria-hidden="true" />}
             {success && (
               <svg
                 aria-hidden="true"
@@ -343,13 +215,7 @@ export function Login() {
         </form>
 
         {!totpRequired && (
-          <p
-            style={{
-              fontSize: 11,
-              color: 'var(--text-tertiary)',
-              marginTop: 14,
-            }}
-          >
+          <p className="login-footnote">
             Authenticator code requested only if two-factor authentication is
             enabled
           </p>

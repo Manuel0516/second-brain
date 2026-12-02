@@ -19,9 +19,7 @@ export function ToggleRow({
         cursor: 'pointer',
       }}
     >
-      <span style={{ fontSize: 13, color: 'var(--text-primary)' }}>
-        {label}
-      </span>
+      <span className="toggle-row-label">{label}</span>
       <input
         type="checkbox"
         role="switch"

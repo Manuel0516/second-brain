@@ -1,4 +1,5 @@
 import { useRef, useState, type PointerEvent, type ReactNode } from 'react'
+import { CloseIcon } from './CloseIcon'
 
 const DELETE_REVEAL = 48
 
@@ -109,7 +110,7 @@ export function SwipeReveal({
         }}
         onClick={onDelete}
       >
-        ×
+        <CloseIcon />
       </button>
       <div
         className={`${className} swipe-reveal-content`}

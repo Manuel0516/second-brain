@@ -1,0 +1,198 @@
+.admin-create-form {
+  display: grid;
+  gap: 10px;
+  padding: 12px 0;
+  border-top: 1px solid var(--border);
+}
+
+.admin-user-row {
+  display: grid;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: var(--r-md);
+  border: 1px solid var(--border);
+}
+
+.admin-user-name {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.admin-user-you {
+  font-size: 10px;
+  color: var(--accent);
+}
+
+.admin-user-meta {
+  font-size: 11px;
+  color: var(--text-tertiary);
+}
+
+.admin-user-role {
+  text-transform: capitalize;
+}
+
+.settings-row-button {
+  height: 38px;
+  padding: 0 14px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--r-md);
+  background: var(--bg-raised);
+  color: var(--text-primary);
+  font-size: 13px;
+  cursor: pointer;
+  text-align: left;
+}
+
+.settings-row-button-danger {
+  height: 38px;
+  padding: 0 14px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--r-md);
+  background: transparent;
+  color: #d9573f;
+  font-size: 13px;
+  cursor: pointer;
+  font-weight: 500;
+  text-align: left;
+}
+
+.settings-skeleton-card {
+  padding: 16px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+  background: var(--bg-base);
+  display: grid;
+  gap: 12px;
+}
+
+.settings-skeleton-line {
+  height: 38px;
+  border-radius: var(--r-md);
+}
+
+.settings-skeleton-line-short {
+  height: 38px;
+  width: 70%;
+  border-radius: var(--r-md);
+}
+
+.settings-nav-disabled {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 38px;
+  padding: 6px 10px;
+  border-radius: var(--r-md);
+  color: var(--text-tertiary);
+  font-size: 13px;
+  cursor: default;
+}
+
+.settings-nav-divider {
+  height: 1px;
+  margin: 8px 10px;
+  background: var(--border);
+}
+
+.settings-topbar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 18px 28px 14px;
+  border-bottom: 1px solid var(--border);
+  flex-shrink: 0;
+}
+
+.settings-topbar-title {
+  font-size: 17px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  color: var(--text-primary);
+  margin: 0;
+}
+
+.settings-topbar-meta {
+  font-size: 13px;
+  color: var(--text-tertiary);
+  margin-left: auto;
+  font-family: var(--font-mono);
+}
+
+.form-status {
+  margin: 0;
+  font-size: 12px;
+}
+
+.integration-help {
+  margin: 0;
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+
+.integration-remote-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  padding: 0 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+  background: var(--bg-elevated);
+  font-size: 13px;
+}
+
+.integration-swatch {
+  width: 12px;
+  height: 12px;
+  border-radius: var(--r-sm);
+  flex: 0 0 auto;
+}
+
+.integration-calendar-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  padding: 4px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+  background: var(--bg-elevated);
+  flex-wrap: wrap;
+}
+
+.integration-calendar-name {
+  font-size: 13px;
+  color: var(--text-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.integration-calendar-meta {
+  font: 10px var(--font-mono);
+  color: var(--text-tertiary);
+}
+.integration-code {
+  font: 12px var(--font-mono);
+}
+
+.settings-fieldset {
+  border: 0;
+  padding: 0;
+  margin: 0;
+}
+
+.settings-fieldset-stack {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  gap: 14px;
+}
+
+.wardrobe-settings-name {
+  flex: 1;
+  color: var(--text-primary);
+}

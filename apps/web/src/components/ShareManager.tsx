@@ -3,6 +3,7 @@ import { apiCall, apiErrorMessage } from '../lib/api'
 import { Popover } from './Popover'
 import { IconButton } from './IconButton'
 import './ShareManager.css'
+import { CloseIcon } from './CloseIcon'
 
 export type Collaborator = {
   user_id: string
@@ -101,19 +102,7 @@ export function ShareManager({
         <div className="share-popover-head">
           <h3>Share</h3>
           <IconButton
-            icon={
-              <svg
-                width="16"
-                height="16"
-                viewBox="0 0 20 20"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="1.8"
-                strokeLinecap="round"
-              >
-                <path d="M5 5l10 10M15 5L5 15" />
-              </svg>
-            }
+            icon={<CloseIcon size={16} />}
             label="Close"
             onClick={() => setOpen(false)}
             size="sm"

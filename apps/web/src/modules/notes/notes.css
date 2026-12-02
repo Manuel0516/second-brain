@@ -45,7 +45,7 @@
   align-items: center;
   justify-content: center;
   border: 1px solid var(--border);
-  border-radius: 6px;
+  border-radius: var(--r-sm);
   background: var(--bg-elevated);
   color: var(--text-secondary);
   font-size: 14px;
@@ -75,7 +75,7 @@
   gap: 6px;
   padding: 0 14px;
   border: 1px solid var(--accent-tint-border);
-  border-radius: 8px;
+  border-radius: var(--r-md);
   background: var(--accent-tint);
   color: var(--accent);
   font-size: 12.5px;
@@ -1427,24 +1427,8 @@
 }
 .notes-link-popover input {
   width: 100%;
-  min-height: 36px;
-  padding: 7px 9px;
-  border: 1px solid var(--border-strong);
-  border-radius: var(--r-md);
-  background: var(--bg-base);
-  color: var(--text-primary);
-  font: 400 13px var(--font-ui);
-  text-transform: none;
-  letter-spacing: normal;
-  transition:
-    border-color 0.15s,
-    box-shadow 0.15s;
 }
-.notes-link-popover input:focus {
-  outline: none;
-  border-color: var(--accent);
-  box-shadow: 0 0 0 3px var(--accent-tint);
-}
+
 .notes-link-popover p {
   margin: 0;
   color: #d9573f;
@@ -2039,32 +2023,9 @@
   text-transform: none;
   letter-spacing: normal;
 }
-.notes-property-config select,
-.notes-property-config textarea,
-.notes-sidebar .cal-field select {
-  min-height: 38px;
-  padding: 8px 10px;
-  border: 1px solid var(--border-strong);
-  border-radius: var(--r-md);
-  background: var(--bg-base);
-  color: var(--text-primary);
-  font: 400 13px var(--font-ui);
-  text-transform: none;
-  letter-spacing: normal;
-  transition:
-    border-color 0.15s,
-    box-shadow 0.15s;
-}
-.notes-property-config select:focus,
-.notes-property-config textarea:focus,
-.notes-sidebar .cal-field select:focus {
-  outline: none;
-  border-color: var(--accent);
-  box-shadow: 0 0 0 3px var(--accent-tint);
-}
+
 .notes-property-config textarea {
   min-height: 72px;
-  resize: vertical;
 }
 .notes-sort-buttons {
   display: flex;
@@ -2356,7 +2317,7 @@
   display: grid;
   place-items: center;
   border: 1px solid var(--border);
-  border-radius: 6px;
+  border-radius: var(--r-sm);
   background: var(--bg-elevated);
   color: var(--text-secondary);
   cursor: pointer;
@@ -2784,4 +2745,32 @@
 .notes-col-dropping .prosemirror-dropcursor-block,
 .notes-col-dropping .prosemirror-dropcursor-inline {
   display: none;
+}
+
+.notes-skeleton-icon {
+  width: 40px;
+  height: 40px;
+  border-radius: var(--r-md);
+}
+
+.notes-skeleton-glyph {
+  width: 20px;
+  height: 20px;
+  border-radius: var(--r-sm);
+}
+
+.notes-new-page-fab {
+  position: absolute;
+  width: 26px;
+  height: 26px;
+  background: var(--accent-tint);
+  border: 1px solid var(--accent-tint-border);
+  border-radius: var(--r-md);
+  color: var(--accent);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background 0.15s;
+  z-index: 4;
 }

@@ -12,6 +12,7 @@ import {
   type NodeViewProps,
 } from '@tiptap/react'
 import { apiCall } from '../../../lib/api'
+import { CloseIcon } from '../../../components/CloseIcon'
 
 export interface BookmarkAttributes {
   url: string
@@ -94,18 +95,7 @@ function BookmarkNodeView({ node, deleteNode }: NodeViewProps) {
         aria-label="Remove bookmark"
         onClick={() => deleteNode()}
       >
-        <svg
-          width="14"
-          height="14"
-          viewBox="0 0 20 20"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="1.7"
-          strokeLinecap="round"
-          aria-hidden="true"
-        >
-          <path d="M5 5l10 10M15 5L5 15" />
-        </svg>
+        <CloseIcon />
       </button>
     </NodeViewWrapper>
   )

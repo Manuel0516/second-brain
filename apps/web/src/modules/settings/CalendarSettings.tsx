@@ -27,23 +27,8 @@ export function CalendarSettings() {
   return (
     <div style={{ display: 'grid', gap: 16 }}>
       <div className="settings-header">
-        <h1
-          style={{
-            fontSize: 20,
-            fontWeight: 700,
-            color: 'var(--text-primary)',
-            margin: 0,
-          }}
-        >
-          Calendar
-        </h1>
-        <p
-          style={{
-            fontSize: 13,
-            color: 'var(--text-secondary)',
-            margin: '4px 0 0',
-          }}
-        >
+        <h1 className="page-title">Calendar</h1>
+        <p className="page-subtitle">
           Manage your favourite colours and calendar defaults.
         </p>
       </div>
@@ -62,44 +47,17 @@ export function CalendarSettings() {
       {/* Calendar defaults */}
       <SettingsCard title="Calendar defaults">
         <div className="settings-field-row" style={{ display: 'grid', gap: 6 }}>
-          <label
-            htmlFor="settings-default-duration"
-            style={{
-              fontSize: 10,
-              fontWeight: 600,
-              color: 'var(--text-tertiary)',
-              fontFamily: 'var(--font-mono)',
-              textTransform: 'uppercase',
-              letterSpacing: '0.05em',
-            }}
-          >
+          <label className="field-label" htmlFor="settings-default-duration">
             Default event duration
           </label>
           <select
+            className="input"
             id="settings-default-duration"
             value={settings.default_event_minutes}
             onChange={(e) =>
               patch({ default_event_minutes: Number(e.target.value) })
             }
-            style={{
-              minHeight: 38,
-              border: '1px solid var(--border-strong)',
-              borderRadius: 7,
-              background: 'var(--bg-elevated)',
-              color: 'var(--text-primary)',
-              fontSize: 13,
-              padding: '8px 10px',
-              outline: 'none',
-              cursor: 'pointer',
-            }}
-            onFocus={(e) => {
-              e.currentTarget.style.borderColor = 'var(--accent)'
-              e.currentTarget.style.boxShadow = '0 0 0 3px var(--accent-tint)'
-            }}
-            onBlur={(e) => {
-              e.currentTarget.style.borderColor = 'var(--border-strong)'
-              e.currentTarget.style.boxShadow = 'none'
-            }}
+            style={{ cursor: 'pointer' }}
           >
             <option value={15}>15 minutes</option>
             <option value={30}>30 minutes</option>
@@ -111,44 +69,17 @@ export function CalendarSettings() {
         </div>
 
         <div className="settings-field-row" style={{ display: 'grid', gap: 6 }}>
-          <label
-            htmlFor="settings-default-cal"
-            style={{
-              fontSize: 10,
-              fontWeight: 600,
-              color: 'var(--text-tertiary)',
-              fontFamily: 'var(--font-mono)',
-              textTransform: 'uppercase',
-              letterSpacing: '0.05em',
-            }}
-          >
+          <label className="field-label" htmlFor="settings-default-cal">
             Default calendar
           </label>
           <select
+            className="input"
             id="settings-default-cal"
             value={settings.default_calendar_id ?? ''}
             onChange={(e) =>
               patch({ default_calendar_id: e.target.value || null })
             }
-            style={{
-              minHeight: 38,
-              border: '1px solid var(--border-strong)',
-              borderRadius: 7,
-              background: 'var(--bg-elevated)',
-              color: 'var(--text-primary)',
-              fontSize: 13,
-              padding: '8px 10px',
-              outline: 'none',
-              cursor: 'pointer',
-            }}
-            onFocus={(e) => {
-              e.currentTarget.style.borderColor = 'var(--accent)'
-              e.currentTarget.style.boxShadow = '0 0 0 3px var(--accent-tint)'
-            }}
-            onBlur={(e) => {
-              e.currentTarget.style.borderColor = 'var(--border-strong)'
-              e.currentTarget.style.boxShadow = 'none'
-            }}
+            style={{ cursor: 'pointer' }}
           >
             <option value="">None</option>
             {calendars.map((cal) => (
@@ -160,20 +91,11 @@ export function CalendarSettings() {
         </div>
 
         <div className="settings-field-row" style={{ display: 'grid', gap: 6 }}>
-          <label
-            htmlFor="settings-default-reminder"
-            style={{
-              fontSize: 10,
-              fontWeight: 600,
-              color: 'var(--text-tertiary)',
-              fontFamily: 'var(--font-mono)',
-              textTransform: 'uppercase',
-              letterSpacing: '0.05em',
-            }}
-          >
+          <label className="field-label" htmlFor="settings-default-reminder">
             Default reminder
           </label>
           <select
+            className="input"
             id="settings-default-reminder"
             value={settings.default_reminder_minutes?.toString() ?? ''}
             onChange={(e) =>
@@ -183,25 +105,7 @@ export function CalendarSettings() {
                   : null,
               })
             }
-            style={{
-              minHeight: 38,
-              border: '1px solid var(--border-strong)',
-              borderRadius: 7,
-              background: 'var(--bg-elevated)',
-              color: 'var(--text-primary)',
-              fontSize: 13,
-              padding: '8px 10px',
-              outline: 'none',
-              cursor: 'pointer',
-            }}
-            onFocus={(e) => {
-              e.currentTarget.style.borderColor = 'var(--accent)'
-              e.currentTarget.style.boxShadow = '0 0 0 3px var(--accent-tint)'
-            }}
-            onBlur={(e) => {
-              e.currentTarget.style.borderColor = 'var(--border-strong)'
-              e.currentTarget.style.boxShadow = 'none'
-            }}
+            style={{ cursor: 'pointer' }}
           >
             <option value="">None</option>
             <option value={5}>5 minutes before</option>
@@ -227,17 +131,7 @@ export function CalendarSettings() {
       {/* Calendar preferences (moved from General) */}
       <SettingsCard title="Calendar preferences">
         <div className="settings-field-row" style={{ display: 'grid', gap: 6 }}>
-          <span
-            id="settings-cweekstart-label"
-            style={{
-              fontSize: 10,
-              fontWeight: 600,
-              color: 'var(--text-tertiary)',
-              fontFamily: 'var(--font-mono)',
-              textTransform: 'uppercase',
-              letterSpacing: '0.05em',
-            }}
-          >
+          <span className="field-label" id="settings-cweekstart-label">
             Week starts on
           </span>
           <div role="group" aria-labelledby="settings-cweekstart-label">
@@ -250,17 +144,7 @@ export function CalendarSettings() {
           </div>
         </div>
         <div className="settings-field-row" style={{ display: 'grid', gap: 6 }}>
-          <span
-            id="settings-cdefaultview-label"
-            style={{
-              fontSize: 10,
-              fontWeight: 600,
-              color: 'var(--text-tertiary)',
-              fontFamily: 'var(--font-mono)',
-              textTransform: 'uppercase',
-              letterSpacing: '0.05em',
-            }}
-          >
+          <span className="field-label" id="settings-cdefaultview-label">
             Default view
           </span>
           <div role="group" aria-labelledby="settings-cdefaultview-label">

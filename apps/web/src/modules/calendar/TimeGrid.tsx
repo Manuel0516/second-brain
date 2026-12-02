@@ -16,6 +16,8 @@ import {
   withBufferDays,
 } from './time'
 import { occurrenceKey } from './types'
+import { copyEvents, deleteEvents } from './eventActions'
+import { EventContextMenu, type EventMenuTarget } from './EventContextMenu'
 import type { CalendarData, CalendarEvent } from './types'
 
 const HOURS = Array.from({ length: 24 }, (_, i) => i)
@@ -218,6 +220,7 @@ export function TimeGrid({
   const [selectedKeys, setSelectedKeys] = useState<Set<string>>(new Set())
   const [gesture, setGesture] = useState<Gesture | null>(null)
   const [interactionError, setInteractionError] = useState('')
+  const [menu, setMenu] = useState<EventMenuTarget | null>(null)
   const [nowMinute, setNowMinute] = useState(() => {
     const now = new Date()
     return now.getHours() * 60 + now.getMinutes()
@@ -873,53 +876,23 @@ export function TimeGrid({
   }, [rowHeight])
 
   const pasteEvents = useCallback(async () => {
-    if (!clipboardRef.current.length) return
     const copied = clipboardRef.current
-    const firstStart = copied.length
-      ? new Date(
-          Math.min(
-            ...copied.map((event) => new Date(event.start_at).getTime()),
-          ),
-        )
-      : new Date()
+    if (!copied.length) return
+    const firstStart = new Date(
+      Math.min(...copied.map((event) => new Date(event.start_at).getTime())),
+    )
     const target =
       pasteTargetRef.current ??
       new Date(firstStart.getTime() + 24 * 60 * 60 * 1000)
-    const needsDestination = copied.some((event) => {
-      const calendar = calendars.find(
-        (candidate) => candidate.id === event.calendar_id,
-      )
-      return calendar?.source === 'ics' || calendar?.effective_role === 'viewer'
-    })
-    const writableCalendars = calendars.filter(
-      (calendar) =>
-        calendar.source !== 'ics' && calendar.effective_role !== 'viewer',
-    )
-    const destination =
-      writableCalendars.find(
-        (calendar) => calendar.name.toLowerCase() === 'personal',
-      ) ?? writableCalendars[0]
-    if (needsDestination && !destination) {
-      setInteractionError('Create a writable calendar before pasting events.')
-      return
-    }
     setInteractionError('')
-    const response = await apiCall('/api/events/copy', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        event_ids: [...new Set(copied.map((event) => event.id))],
-        target_start: target.toISOString(),
-        target_calendar_id: needsDestination ? destination?.id : undefined,
-        occurrence_only: needsDestination,
-      }),
-    })
-    if (!response.ok) {
-      setInteractionError('Could not paste the selected events.')
-      return
+    try {
+      const created = await copyEvents(copied, target, calendars)
+      setSelectedKeys(new Set(created.map(occurrenceKey)))
+    } catch (err) {
+      setInteractionError(
+        err instanceof Error ? err.message : 'Could not paste the events.',
+      )
     }
-    const created: CalendarEvent[] = await response.json()
-    setSelectedKeys(new Set(created.map(occurrenceKey)))
     loadEvents()
   }, [calendars, loadEvents])
 
@@ -929,17 +902,9 @@ export function TimeGrid({
     )
     if (!targets.length) return
     setInteractionError('')
-    const results = await Promise.all(
-      targets.map((target) => {
-        const query = target.rrule
-          ? `?scope=this&occurrence_start=${encodeURIComponent(target.start_at)}`
-          : ''
-        return apiCall(`/api/events/${target.id}${query}`, { method: 'DELETE' })
-      }),
+    await deleteEvents(targets).catch((err: Error) =>
+      setInteractionError(err.message),
     )
-    if (results.some((response) => !response.ok)) {
-      setInteractionError('Could not delete some of the selected events.')
-    }
     setSelectedKeys(new Set())
     loadEvents()
   }, [events, loadEvents, selectedKeys])
@@ -1338,6 +1303,16 @@ export function TimeGrid({
       ]
     : events
 
+  const openEventMenu = (pointer: React.MouseEvent, event: CalendarEvent) => {
+    pointer.preventDefault()
+    if (event.id === '__draft__') return
+    // Touch long-press is reserved for dragging events.
+    if ((pointer.nativeEvent as PointerEvent).pointerType === 'touch') return
+    pointer.stopPropagation()
+    setSelectedKeys(new Set([occurrenceKey(event)]))
+    setMenu({ event, x: pointer.clientX, y: pointer.clientY })
+  }
+
   return (
     <div
       className="week-scroll"
@@ -1349,6 +1324,15 @@ export function TimeGrid({
           {interactionError}
         </p>
       )}
+      <EventContextMenu
+        target={menu}
+        calendars={calendars}
+        onClose={() => setMenu(null)}
+        onOpen={onEdit}
+        onChanged={loadEvents}
+        onError={setInteractionError}
+        onCopy={(event) => (clipboardRef.current = [event])}
+      />
       {allDayDrag?.moved &&
         createPortal(
           <div
@@ -1421,6 +1405,7 @@ export function TimeGrid({
                         allDayDragRef.current = null
                         setAllDayDrag(null)
                       }}
+                      onContextMenu={(pointer) => openEventMenu(pointer, event)}
                       onClick={(pointer) =>
                         pointer.detail === 0 &&
                         event.id !== '__draft__' &&
@@ -1646,6 +1631,7 @@ export function TimeGrid({
                       if (pointer.pointerType === 'touch') cancelTouch()
                       else setCurrentGesture(null)
                     }}
+                    onContextMenu={(pointer) => openEventMenu(pointer, event)}
                   >
                     <strong>
                       {event.icon && (

@@ -14,6 +14,7 @@ import type { Outfit } from '../wardrobe/api'
 import type { MealLog } from '../food/api'
 import type { WorkoutSession } from '../fitness/api'
 import type { CalendarData, CalendarEvent, EventConnections } from './types'
+import { CloseIcon } from '../../components/CloseIcon'
 const MIN_SAVE_SPINNER_MS = 145
 
 type Freq = '' | 'DAILY' | 'WEEKLY' | 'MONTHLY' | 'YEARLY'
@@ -1199,19 +1200,7 @@ export function EventEditor({
           <header>
             <h2>{event.id ? 'Edit event' : 'New event'}</h2>
             <IconButton
-              icon={
-                <svg
-                  width="18"
-                  height="18"
-                  viewBox="0 0 20 20"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="1.8"
-                  strokeLinecap="round"
-                >
-                  <path d="M5 5l10 10M15 5L5 15" />
-                </svg>
-              }
+              icon={<CloseIcon size={18} />}
               label="Close"
               onClick={() => closeWithAnimation(onClose)}
               size="md"
@@ -1295,7 +1284,7 @@ export function EventEditor({
                         title="Unlink"
                         onClick={() => void unlinkItem(link.id)}
                       >
-                        ×
+                        <CloseIcon />
                       </button>
                     </div>
                   ))}
@@ -1380,21 +1369,8 @@ export function EventEditor({
                     form.connect_food &&
                     !foodLinked &&
                     !eventLinks.some((l) => l.target_type === 'meal_log') && (
-                      <div
-                        style={{
-                          padding: '6px',
-                          borderTop: '1px solid var(--border)',
-                        }}
-                      >
-                        <p
-                          style={{
-                            font: '600 10px var(--font-mono)',
-                            textTransform: 'uppercase',
-                            letterSpacing: '0.05em',
-                            color: 'var(--text-tertiary)',
-                            margin: '0 0 8px',
-                          }}
-                        >
+                      <div className="event-link-results">
+                        <p className="field-label event-link-results-label">
                           Link an existing meal
                         </p>
                         <div className="event-link-search-wrap">
@@ -1451,24 +1427,13 @@ export function EventEditor({
                                         textAlign: 'left',
                                       }}
                                     >
-                                      <span
-                                        style={{
-                                          fontWeight: 600,
-                                          color: 'var(--text-primary)',
-                                        }}
-                                      >
+                                      <span className="event-link-option-title">
                                         {meal.meal_type
                                           .charAt(0)
                                           .toUpperCase() +
                                           meal.meal_type.slice(1)}
                                       </span>
-                                      <small
-                                        style={{
-                                          display: 'block',
-                                          font: '10px var(--font-mono)',
-                                          color: 'var(--text-tertiary)',
-                                        }}
-                                      >
+                                      <small className="event-link-option-meta">
                                         {new Date(
                                           meal.logged_at ?? meal.date,
                                         ).toLocaleDateString('en-US', {
@@ -1549,21 +1514,8 @@ export function EventEditor({
                     !eventLinks.some(
                       (l) => l.target_type === 'workout_session',
                     ) && (
-                      <div
-                        style={{
-                          padding: '12px',
-                          borderTop: '1px solid var(--border)',
-                        }}
-                      >
-                        <p
-                          style={{
-                            font: '600 10px var(--font-mono)',
-                            textTransform: 'uppercase',
-                            letterSpacing: '0.05em',
-                            color: 'var(--text-tertiary)',
-                            margin: '0 0 8px',
-                          }}
-                        >
+                      <div className="event-link-results-padded">
+                        <p className="field-label event-link-results-label">
                           Link an existing workout
                         </p>
                         <div className="event-link-search-wrap">
@@ -1602,21 +1554,10 @@ export function EventEditor({
                                         textAlign: 'left',
                                       }}
                                     >
-                                      <span
-                                        style={{
-                                          fontWeight: 600,
-                                          color: 'var(--text-primary)',
-                                        }}
-                                      >
+                                      <span className="event-link-option-title">
                                         {session.type}
                                       </span>
-                                      <small
-                                        style={{
-                                          display: 'block',
-                                          font: '10px var(--font-mono)',
-                                          color: 'var(--text-tertiary)',
-                                        }}
-                                      >
+                                      <small className="event-link-option-meta">
                                         {new Date(
                                           session.date,
                                         ).toLocaleDateString('en-US', {
@@ -1817,17 +1758,7 @@ export function EventEditor({
                       aria-label="Remove repeat"
                       onClick={() => setRecurrence((r) => ({ ...r, freq: '' }))}
                     >
-                      <svg
-                        width="14"
-                        height="14"
-                        viewBox="0 0 20 20"
-                        fill="none"
-                        stroke="currentColor"
-                        strokeWidth="1.8"
-                        strokeLinecap="round"
-                      >
-                        <path d="M5 5l10 10M15 5L5 15" />
-                      </svg>
+                      <CloseIcon />
                     </button>
                   )}
                 </div>
@@ -2091,7 +2022,7 @@ export function EventEditor({
                               )
                             }
                           >
-                            ×
+                            <CloseIcon />
                           </button>
                         </div>
                       ))}
@@ -2297,21 +2228,10 @@ export function EventEditor({
                                       textAlign: 'left',
                                     }}
                                   >
-                                    <span
-                                      style={{
-                                        fontWeight: 600,
-                                        color: 'var(--text-primary)',
-                                      }}
-                                    >
+                                    <span className="event-link-option-title">
                                       {session.type}
                                     </span>
-                                    <small
-                                      style={{
-                                        display: 'block',
-                                        font: '10px var(--font-mono)',
-                                        color: 'var(--text-tertiary)',
-                                      }}
-                                    >
+                                    <small className="event-link-option-meta">
                                       {new Date(
                                         session.date,
                                       ).toLocaleDateString('en-US', {
@@ -2341,13 +2261,7 @@ export function EventEditor({
                           Back to create
                         </button>
                         {pendingFitnessLinks.length > 0 && (
-                          <p
-                            style={{
-                              font: '10px var(--font-mono)',
-                              color: 'var(--text-tertiary)',
-                              margin: '4px 0 0',
-                            }}
-                          >
+                          <p className="event-link-hint">
                             {pendingFitnessLinks.length} workout(s) will be
                             linked on save
                           </p>
@@ -2470,22 +2384,11 @@ export function EventEditor({
                                       textAlign: 'left',
                                     }}
                                   >
-                                    <span
-                                      style={{
-                                        fontWeight: 600,
-                                        color: 'var(--text-primary)',
-                                      }}
-                                    >
+                                    <span className="event-link-option-title">
                                       {meal.meal_type.charAt(0).toUpperCase() +
                                         meal.meal_type.slice(1)}
                                     </span>
-                                    <small
-                                      style={{
-                                        display: 'block',
-                                        font: '10px var(--font-mono)',
-                                        color: 'var(--text-tertiary)',
-                                      }}
-                                    >
+                                    <small className="event-link-option-meta">
                                       {new Date(
                                         meal.logged_at ?? meal.date,
                                       ).toLocaleDateString('en-US', {
@@ -2517,13 +2420,7 @@ export function EventEditor({
                           Back to create
                         </button>
                         {pendingFoodLinks.length > 0 && (
-                          <p
-                            style={{
-                              font: '10px var(--font-mono)',
-                              color: 'var(--text-tertiary)',
-                              margin: '4px 0 0',
-                            }}
-                          >
+                          <p className="event-link-hint">
                             {pendingFoodLinks.length} meal(s) will be linked on
                             save
                           </p>

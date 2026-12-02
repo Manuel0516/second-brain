@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import type { BodyMetric } from './api'
 import { deleteBodyMetric, fetchBodyMetrics } from './api'
+import { CloseIcon } from '../../components/CloseIcon'
 
 export function BodyMetricLog() {
   const [metrics, setMetrics] = useState<BodyMetric[]>([])
@@ -53,74 +54,30 @@ export function BodyMetricLog() {
               <div
                 key={metric.id}
                 className="fit-body-metric-row"
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '10px',
-                  padding: '5px 10px',
-                  borderRadius: 'var(--r-sm)',
-                  animationDelay: `${i * 18}ms`,
-                }}
+                style={{ animationDelay: `${i * 18}ms` }}
               >
-                <span
-                  style={{
-                    color: 'var(--text-tertiary)',
-                    font: '400 11px var(--font-mono)',
-                    width: '44px',
-                    flexShrink: 0,
-                  }}
-                >
+                <span className="fit-body-metric-date">
                   {formatDate(metric.date)}
                 </span>
-                <span
-                  style={{
-                    color: 'var(--text-primary)',
-                    fontSize: '13px',
-                    fontWeight: 500,
-                    flex: 1,
-                  }}
-                >
+                <span className="fit-body-metric-value">
                   {metric.weight ? `${metric.weight} kg` : '—'}
                 </span>
                 <button
+                  className="fit-body-metric-delete"
                   onClick={() => handleDelete(metric.id)}
                   disabled={deleting === metric.id}
                   title="Delete"
-                  style={{
-                    width: '20px',
-                    height: '20px',
-                    display: 'grid',
-                    placeItems: 'center',
-                    border: '0',
-                    borderRadius: 'var(--r-sm)',
-                    background: 'transparent',
-                    color: '#d9573f',
-                    cursor: 'pointer',
-                    fontSize: '10px',
-                    opacity: deleting === metric.id ? 0.5 : 1,
-                    flexShrink: 0,
-                  }}
+                  style={{ opacity: deleting === metric.id ? 0.5 : 1 }}
                 >
-                  ✕
+                  <CloseIcon />
                 </button>
               </div>
             ))}
           </div>
           {hasMoreMetrics && (
             <button
+              className="fit-body-metric-more"
               onClick={() => setShowAllMetrics(!showAllMetrics)}
-              style={{
-                width: '100%',
-                padding: '7px',
-                marginTop: '6px',
-                background: 'transparent',
-                border: '1px dashed var(--border-strong)',
-                borderRadius: '7px',
-                color: 'var(--text-tertiary)',
-                fontSize: '12px',
-                cursor: 'pointer',
-                transition: 'border-color .15s, color .15s',
-              }}
             >
               {showAllMetrics
                 ? 'Show less'
@@ -130,15 +87,7 @@ export function BodyMetricLog() {
         </div>
       )}
       {!loading && metrics.length === 0 && !error && (
-        <p
-          style={{
-            color: 'var(--text-tertiary)',
-            fontSize: '13px',
-            margin: 0,
-          }}
-        >
-          No body metrics logged yet.
-        </p>
+        <p className="muted">No body metrics logged yet.</p>
       )}
     </div>
   )

@@ -70,7 +70,7 @@ it('reviews weather proposals and retries scheduling without duplicating a saved
       />
     </MemoryRouter>,
   )
-  fireEvent.click(screen.getByRole('button', { name: 'Suggest for weather' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Suggest' }))
   expect(
     await screen.findByRole('heading', { name: 'Rainy day' }),
   ).toBeVisible()
@@ -111,7 +111,7 @@ it('shows actionable provider failures without creating outfits', async () => {
       />
     </MemoryRouter>,
   )
-  fireEvent.click(screen.getByRole('button', { name: 'Suggest outfits' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Suggest' }))
   expect(await screen.findByRole('alert')).toHaveTextContent(
     'Configure AI provider first',
   )

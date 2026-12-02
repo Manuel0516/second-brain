@@ -1,7 +1,8 @@
 import { useState } from 'react'
 import { createBodyMetric } from './api'
 import { useSettings } from '../../context/SettingsContext'
-import { fromDisplayWeight } from './units'
+import { Field } from '../../components/Field'
+import { fromDisplayWeight, parseDecimal } from './units'
 
 interface BodyMetricFormProps {
   onSaved: () => void
@@ -16,17 +17,15 @@ export function BodyMetricForm({ onSaved }: BodyMetricFormProps) {
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
-    if (!weight) return
+    const value = parseDecimal(weight)
+    if (value == null) return
     setSubmitting(true)
     setError(null)
     try {
       const d = new Date(date + 'T12:00:00Z')
       await createBodyMetric({
         date: d.toISOString(),
-        weight: fromDisplayWeight(
-          parseFloat(weight),
-          settings.fitness_weight_unit,
-        ),
+        weight: fromDisplayWeight(value, settings.fitness_weight_unit),
         measurements: {},
       })
       setWeight('')
@@ -38,112 +37,44 @@ export function BodyMetricForm({ onSaved }: BodyMetricFormProps) {
     }
   }
 
-  const inputStyle: React.CSSProperties = {
-    width: '100%',
-    minHeight: '34px',
-    border: '1px solid var(--border-strong)',
-    borderRadius: 'var(--r-sm)',
-    background: 'var(--bg-raised)',
-    color: 'var(--text-primary)',
-    font: '400 13px var(--font-ui)',
-    padding: '6px 8px',
-    outline: 'none',
-    boxSizing: 'border-box',
-  }
-
   return (
     <div className="fitness-section">
       <h3 className="fitness-section-title" style={{ margin: '0 0 10px' }}>
         Log Body Metrics
       </h3>
-      <div
-        style={{
-          background: 'var(--bg-elevated)',
-          border: '1px solid var(--border)',
-          borderRadius: 'var(--r-lg)',
-          padding: '14px',
-        }}
-      >
-        <form onSubmit={handleSubmit}>
-          <div className="fit-metric-form-grid">
-            <div>
-              <div
-                style={{
-                  fontFamily: 'var(--font-mono)',
-                  fontSize: '10px',
-                  textTransform: 'uppercase',
-                  letterSpacing: '.05em',
-                  color: 'var(--text-tertiary)',
-                  marginBottom: '4px',
-                }}
-              >
-                Date
-              </div>
-              <input
-                type="date"
-                value={date}
-                onChange={(e) => setDate(e.target.value)}
-                required
-                style={inputStyle}
-              />
-            </div>
-            <div>
-              <div
-                style={{
-                  fontFamily: 'var(--font-mono)',
-                  fontSize: '10px',
-                  textTransform: 'uppercase',
-                  letterSpacing: '.05em',
-                  color: 'var(--text-tertiary)',
-                  marginBottom: '4px',
-                }}
-              >
-                Weight
-              </div>
-              <input
-                type="number"
-                value={weight}
-                onChange={(e) => setWeight(e.target.value)}
-                min="0"
-                step="0.1"
-                placeholder={settings.fitness_weight_unit}
-                required
-                style={inputStyle}
-              />
-            </div>
+      <form className="cal-card fit-metric-form" onSubmit={handleSubmit}>
+        <div className="fit-metric-form-grid">
+          <Field label="Date">
+            <input
+              type="date"
+              value={date}
+              onChange={(e) => setDate(e.target.value)}
+              required
+            />
+          </Field>
+          <Field label={`Weight (${settings.fitness_weight_unit})`}>
+            <input
+              type="text"
+              inputMode="decimal"
+              pattern="[0-9]*[.,]?[0-9]*"
+              value={weight}
+              onChange={(e) => setWeight(e.target.value)}
+              placeholder="72.5"
+              required
+            />
+          </Field>
+          <div className="cal-card-actions">
             <button
               type="submit"
-              disabled={submitting || !weight}
-              style={{
-                height: '34px',
-                padding: '0 14px',
-                background: 'var(--accent-tint)',
-                border: '1px solid var(--accent-tint-border)',
-                borderRadius: 'var(--r-sm)',
-                color: 'var(--accent)',
-                fontWeight: 600,
-                fontSize: '12px',
-                cursor: submitting || !weight ? 'not-allowed' : 'pointer',
-                opacity: submitting || !weight ? 0.6 : 1,
-                whiteSpace: 'nowrap',
-              }}
+              className="primary"
+              disabled={submitting || parseDecimal(weight) == null}
             >
-              {submitting ? '…' : 'Log'}
+              {submitting ? 'Saving…' : 'Log'}
             </button>
           </div>
-        </form>
-        {error && (
-          <p
-            style={{
-              color: '#d9573f',
-              fontSize: '12px',
-              margin: '10px 0 0',
-            }}
-          >
-            {error}
-          </p>
-        )}
-      </div>
+        </div>
+        {error && <p className="fit-form-error">{error}</p>}
+      </form>
     </div>
   )
 }

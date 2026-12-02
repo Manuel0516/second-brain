@@ -21,6 +21,7 @@ export function BodyWeightCard({
 }: BodyWeightCardProps) {
   return (
     <div
+      className="body-weight-card"
       role="button"
       tabIndex={0}
       onClick={onOpenLog}
@@ -30,36 +31,9 @@ export function BodyWeightCard({
           onOpenLog()
         }
       }}
-      style={{
-        marginTop: '14px',
-        padding: '8px 10px',
-        background: 'var(--bg-elevated)',
-        border: '1px solid var(--border)',
-        borderRadius: '8px',
-        cursor: 'pointer',
-      }}
     >
-      <div
-        style={{
-          fontFamily: 'var(--font-mono)',
-          fontSize: '10px',
-          textTransform: 'uppercase',
-          letterSpacing: '.07em',
-          color: 'var(--text-tertiary)',
-          fontWeight: 600,
-          marginBottom: '6px',
-        }}
-      >
-        Body
-      </div>
-      <div
-        style={{
-          fontSize: '13px',
-          fontWeight: 600,
-          color: 'var(--text-primary)',
-          marginBottom: '4px',
-        }}
-      >
+      <div className="body-weight-label">Body</div>
+      <div className="body-weight-value">
         {lastWeight != null ? `${lastWeight} ${weightUnit}` : '—'}
       </div>
       {/* Mini sparkline */}
@@ -78,14 +52,7 @@ export function BodyWeightCard({
           </ResponsiveContainer>
         </div>
       )}
-      <div
-        style={{
-          fontFamily: 'var(--font-mono)',
-          fontSize: '10px',
-          color: 'var(--text-tertiary)',
-          marginTop: '3px',
-        }}
-      >
+      <div className="body-weight-meta">
         {trend != null ? `Trend: ${trend} ${weightUnit}` : '—'}
       </div>
     </div>

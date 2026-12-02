@@ -14,6 +14,7 @@ import {
   type Exercise,
   type WorkoutSession,
 } from './api'
+import { CloseIcon } from '../../components/CloseIcon'
 
 const TYPE_META: Record<string, { desc: string }> = {
   Push: { desc: 'Chest · Shoulders · Tris' },
@@ -83,7 +84,7 @@ export function SessionWizard({
 
   if (!open) return null
 
-  const allCandidates = mergeExerciseCandidates(dbExercises, sessionType)
+  const allCandidates = mergeExerciseCandidates(dbExercises)
 
   const searchTerm = exerciseSearch.trim().toLowerCase()
   const filteredCandidates = searchTerm
@@ -288,34 +289,9 @@ export function SessionWizard({
             <div style={stepDotStyle(true)} />
             <div style={stepDotStyle(step >= 2)} />
           </div>
-          <span
-            style={{
-              fontFamily: 'var(--font-mono)',
-              fontSize: '10px',
-              textTransform: 'uppercase',
-              letterSpacing: '.07em',
-              color: 'var(--text-tertiary)',
-            }}
-          >
-            Step {step} of 2
-          </span>
-          <button
-            onClick={onClose}
-            style={{
-              marginLeft: 'auto',
-              width: '26px',
-              height: '26px',
-              background: 'var(--border)',
-              border: 'none',
-              borderRadius: '6px',
-              color: 'var(--text-tertiary)',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              cursor: 'pointer',
-            }}
-          >
-            ✕
+          <span className="fit-wizard-step">Step {step} of 2</span>
+          <button className="fit-wizard-close" onClick={onClose}>
+            <CloseIcon />
           </button>
         </div>
 
@@ -323,24 +299,8 @@ export function SessionWizard({
           {/* STEP 1 — session type (skipped when planning an existing session) */}
           {step === 1 && !isPlanning && (
             <div style={{ animation: 'fadeUp .22s ease both' }}>
-              <h3
-                style={{
-                  fontSize: '18px',
-                  fontWeight: 700,
-                  letterSpacing: '-.015em',
-                  margin: '0 0 5px',
-                  color: 'var(--text-primary)',
-                }}
-              >
-                What are you training today?
-              </h3>
-              <p
-                style={{
-                  fontSize: '13px',
-                  color: 'var(--text-tertiary)',
-                  margin: '0 0 20px',
-                }}
-              >
+              <h3 className="fit-wizard-title">What are you training today?</h3>
+              <p className="fit-wizard-subtitle">
                 Select a session type to pre-load your usual exercises.
               </p>
               <div
@@ -365,36 +325,15 @@ export function SessionWizard({
                       <div style={typeLabelStyle(sessionType === type)}>
                         {type}
                       </div>
-                      <div
-                        style={{
-                          fontSize: '11px',
-                          color: 'var(--text-tertiary)',
-                          marginTop: '2px',
-                        }}
-                      >
-                        {meta.desc}
-                      </div>
+                      <div className="fit-wizard-type-hint">{meta.desc}</div>
                     </button>
                   )
                 })}
               </div>
               <button
+                className="fit-wizard-cta"
                 onClick={goToStep2}
                 disabled={!canProceed}
-                style={{
-                  width: '100%',
-                  height: '42px',
-                  background: canProceed
-                    ? 'var(--accent-tint)'
-                    : 'var(--border-grid)',
-                  border: `1px solid ${canProceed ? 'var(--accent-tint-border)' : 'var(--border)'}`,
-                  borderRadius: '9px',
-                  color: canProceed ? 'var(--accent)' : 'var(--text-tertiary)',
-                  fontSize: '13px',
-                  fontWeight: 600,
-                  cursor: canProceed ? 'pointer' : 'default',
-                  transition: 'background .2s, border-color .2s, color .2s',
-                }}
               >
                 Choose exercises →
               </button>
@@ -413,48 +352,22 @@ export function SessionWizard({
                 }}
               >
                 {!isPlanning && (
-                  <button
-                    onClick={goBack}
-                    style={{
-                      background: 'none',
-                      border: 'none',
-                      color: 'var(--text-tertiary)',
-                      fontSize: '13px',
-                      cursor: 'pointer',
-                      display: 'flex',
-                      alignItems: 'center',
-                      gap: '4px',
-                      padding: 0,
-                    }}
-                  >
+                  <button className="fit-wizard-back" onClick={goBack}>
                     ←
                   </button>
                 )}
-                <h3
-                  style={{
-                    fontSize: '18px',
-                    fontWeight: 700,
-                    letterSpacing: '-.015em',
-                    color: 'var(--text-primary)',
-                    margin: 0,
-                  }}
-                >
+                <h3 className="fit-wizard-title-tight">
                   Plan your {sessionType} session
                 </h3>
               </div>
-              <p
-                style={{
-                  fontSize: '13px',
-                  color: 'var(--text-tertiary)',
-                  margin: '0 0 16px',
-                }}
-              >
+              <p className="fit-wizard-subtitle-tight">
                 Select 3–5 exercises. Toggle to add or remove. Tap Start when
                 ready.
               </p>
 
               {/* Search input */}
               <input
+                className="input"
                 value={exerciseSearch}
                 onChange={(e) => {
                   setExerciseSearch(e.target.value)
@@ -467,18 +380,7 @@ export function SessionWizard({
                   }
                 }}
                 placeholder="Search exercises…"
-                style={{
-                  width: '100%',
-                  padding: '9px 12px',
-                  background: 'var(--bg-raised)',
-                  border: '1px solid var(--border-strong)',
-                  borderRadius: '8px',
-                  color: 'var(--text-primary)',
-                  fontSize: '13px',
-                  outline: 'none',
-                  boxSizing: 'border-box',
-                  marginBottom: '10px',
-                }}
+                style={{ width: '100%', marginBottom: '10px' }}
               />
 
               {/* Card grid or empty state */}
@@ -544,29 +446,11 @@ export function SessionWizard({
               )}
 
               {/* Selected summary */}
-              <div
-                style={{
-                  padding: '10px 14px',
-                  background: 'var(--bg-raised)',
-                  borderRadius: '8px',
-                  marginBottom: '16px',
-                  minHeight: '36px',
-                }}
-              >
-                <span
-                  style={{
-                    fontFamily: 'var(--font-mono)',
-                    fontSize: '10px',
-                    textTransform: 'uppercase',
-                    letterSpacing: '.06em',
-                    color: 'var(--text-tertiary)',
-                  }}
-                >
+              <div className="fit-wizard-summary">
+                <span className="fit-wizard-summary-label">
                   {selectedExercises.length} selected ·{' '}
                 </span>
-                <span
-                  style={{ fontSize: '12px', color: 'var(--text-secondary)' }}
-                >
+                <span className="fit-wizard-summary-value">
                   {selectedExercises.join(', ') || 'None'}
                 </span>
               </div>
@@ -574,64 +458,25 @@ export function SessionWizard({
               {isPlanning ? (
                 <div style={{ display: 'flex', gap: '8px' }}>
                   <button
+                    className="fit-wizard-secondary"
                     onClick={handleSavePlan}
                     disabled={!canStart || saving}
-                    style={{
-                      flex: 1,
-                      height: '42px',
-                      background: 'var(--border)',
-                      border: '1px solid var(--border-strong)',
-                      borderRadius: '9px',
-                      color: 'var(--text-secondary)',
-                      fontSize: '13px',
-                      fontWeight: 600,
-                      cursor: canStart && !saving ? 'pointer' : 'default',
-                      opacity: canStart && !saving ? 1 : 0.5,
-                    }}
                   >
                     Save plan
                   </button>
                   <button
+                    className="fit-wizard-cta"
                     onClick={handleStartPlanned}
                     disabled={!canStart || saving}
-                    style={{
-                      flex: 1,
-                      height: '42px',
-                      background: canStart
-                        ? 'var(--accent-tint)'
-                        : 'var(--border-grid)',
-                      border: `1px solid ${canStart ? 'var(--accent-tint-border)' : 'var(--border)'}`,
-                      borderRadius: '9px',
-                      color: canStart
-                        ? 'var(--accent)'
-                        : 'var(--text-tertiary)',
-                      fontSize: '13px',
-                      fontWeight: 600,
-                      cursor: canStart && !saving ? 'pointer' : 'default',
-                      transition: 'background .2s, color .2s, border-color .2s',
-                    }}
                   >
                     Start now →
                   </button>
                 </div>
               ) : (
                 <button
+                  className="fit-wizard-cta"
                   onClick={handleStart}
                   disabled={!canStart}
-                  style={{
-                    width: '100%',
-                    height: '42px',
-                    background: canStart
-                      ? 'var(--accent-tint)'
-                      : 'var(--border-grid)',
-                    border: `1px solid ${canStart ? 'var(--accent-tint-border)' : 'var(--border)'}`,
-                    borderRadius: '9px',
-                    color: canStart ? 'var(--accent)' : 'var(--text-tertiary)',
-                    fontSize: '13px',
-                    fontWeight: 600,
-                    cursor: canStart ? 'pointer' : 'default',
-                    transition: 'background .2s, color .2s, border-color .2s',
-                  }}
                 >
                   Start session →
                 </button>

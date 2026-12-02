@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { ConfirmDialog } from '../../components/ConfirmDialog'
 import { Dropdown } from '../../components/Dropdown'
 import type { SetEntry, WorkoutSession } from './api'
+import { parseDecimal } from './units'
 import {
   createSetEntry,
   deleteSession,
@@ -13,6 +14,7 @@ import {
   updateSetEntry,
 } from './api'
 import { CategoryBadge, FEELING_LABELS, isCardioName } from './exerciseLibrary'
+import { CloseIcon } from '../../components/CloseIcon'
 
 function noteText(notes: Record<string, unknown>): string {
   const content = Array.isArray(notes.content) ? notes.content : []
@@ -413,7 +415,7 @@ export function SessionForm({
                                   onClick={() => void removeSet(set.id)}
                                   disabled={busy === set.id}
                                 >
-                                  ×
+                                  <CloseIcon />
                                 </button>
                                 <div className="fit-history-set-fields">
                                   {exerciseCategories[exerciseId] ===
@@ -488,16 +490,14 @@ export function SessionForm({
                                       <label>
                                         <span>Weight</span>
                                         <input
-                                          type="number"
+                                          type="text"
                                           inputMode="decimal"
                                           defaultValue={set.weight ?? ''}
-                                          min={0}
-                                          step="0.1"
                                           placeholder="-"
                                           onBlur={(event) => {
-                                            const value = event.target.value
-                                              ? Number(event.target.value)
-                                              : null
+                                            const value = parseDecimal(
+                                              event.target.value,
+                                            )
                                             if (value !== set.weight)
                                               void updateSet(set.id, {
                                                 weight: value,

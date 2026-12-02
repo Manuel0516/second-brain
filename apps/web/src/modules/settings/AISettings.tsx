@@ -4,6 +4,7 @@ import { Field } from '../../components/Field'
 import { IconButton } from '../../components/IconButton'
 import { SettingsCard } from '../../components/SettingsCard'
 import { ToggleRow } from '../../components/ToggleRow'
+import { CloseIcon } from '../../components/CloseIcon'
 
 type Config = {
   provider: 'openrouter' | 'local'
@@ -473,7 +474,7 @@ export function AISettings() {
               <span className="ai-memory-row-fact">{memory.fact}</span>
               <IconButton
                 className="ai-memory-row-delete"
-                icon="✕"
+                icon={<CloseIcon />}
                 label={`Forget "${memory.fact}"`}
                 onClick={() => void deleteMemory(memory)}
               />

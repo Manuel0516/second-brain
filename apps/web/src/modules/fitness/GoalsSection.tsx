@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { ProgressBar } from '../../components/ProgressBar'
 import { createGoal, deleteGoal, updateGoal, type Goal } from './api'
+import { CloseIcon } from '../../components/CloseIcon'
 
 /**
  * Goals management for the Stats tab (Phase F3): create/edit/delete goals
@@ -192,7 +193,7 @@ export function GoalsSection({
                     disabled={deletingId === goal.id}
                     aria-label={`Delete goal ${label}`}
                   >
-                    ✕
+                    <CloseIcon />
                   </button>
                 </div>
               </div>

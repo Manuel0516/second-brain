@@ -28,6 +28,7 @@ import { Overview } from './Overview'
 import { Stats } from './Stats'
 import { History } from './History'
 import './food.css'
+import { CloseIcon } from '../../components/CloseIcon'
 
 const TABS = ['overview', 'stats', 'history'] as const
 type FoodTab = (typeof TABS)[number]
@@ -349,16 +350,7 @@ export function Food() {
   const ringOffset = ringCircumference - (caloriePct / 100) * ringCircumference
 
   return (
-    <div
-      className="food-page"
-      style={{
-        display: 'flex',
-        height: '100vh',
-        overflow: 'hidden',
-        background: 'var(--bg-base)',
-        animation: 'fadeUp .4s cubic-bezier(.16,1,.3,1) both',
-      }}
-    >
+    <div className="food-page app-page">
       {(!isRailMobile || sidebarOpen) && (
         <AppRail active="food" onNavigate={navigate} />
       )}
@@ -377,19 +369,7 @@ export function Food() {
           open={sidebarOpen}
           actions={
             <IconButton
-              icon={
-                <svg
-                  width="16"
-                  height="16"
-                  viewBox="0 0 20 20"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="1.8"
-                  strokeLinecap="round"
-                >
-                  <path d="M5 5l10 10M15 5L5 15" />
-                </svg>
-              }
+              icon={<CloseIcon size={16} />}
               label="Close navigation"
               onClick={() => setSidebarOpen(false)}
               size="md"
@@ -506,15 +486,7 @@ export function Food() {
                   </span>
                 </>
               ) : (
-                <span
-                  style={{
-                    fontSize: '13px',
-                    color: 'var(--text-tertiary)',
-                    padding: '20px 0',
-                  }}
-                >
-                  No calorie target set
-                </span>
+                <span className="food-empty-inline">No calorie target set</span>
               )}
             </div>
 
@@ -579,13 +551,7 @@ export function Food() {
                   style={{ display: 'flex', alignItems: 'center', gap: '6px' }}
                 >
                   <WaterDropIcon />
-                  <span
-                    style={{
-                      fontSize: '12px',
-                      fontWeight: 600,
-                      color: 'var(--text-primary)',
-                    }}
-                  >
+                  <span className="food-card-title">
                     {todayWater}
                     {waterTarget ? ` / ${waterTarget}` : ''}
                   </span>
@@ -629,16 +595,7 @@ export function Food() {
                   justifyContent: 'space-between',
                 }}
               >
-                <span
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: '6px',
-                    fontSize: '12px',
-                    fontWeight: 600,
-                    color: 'var(--text-primary)',
-                  }}
-                >
+                <span className="food-card-title-row">
                   {todayVeg}
                   {vegTarget ? ` / ${vegTarget}` : ''} portions
                 </span>
@@ -685,16 +642,7 @@ export function Food() {
                   justifyContent: 'space-between',
                 }}
               >
-                <span
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: '6px',
-                    fontSize: '12px',
-                    fontWeight: 600,
-                    color: 'var(--text-primary)',
-                  }}
-                >
+                <span className="food-card-title-row">
                   {todayFruit}
                   {fruitTarget ? ` / ${fruitTarget}` : ''} portions
                 </span>
@@ -776,16 +724,16 @@ export function Food() {
             minWidth: 0,
           }}
         >
-          <div className="food-topbar">
-            <div className="food-topbar-row">
-              <div className="food-topbar-nav">
+          <div className="module-topbar">
+            <div className="module-topbar-row">
+              <div className="module-topbar-nav">
                 <button
                   onClick={() => setSidebarOpen((open) => !open)}
                   aria-label={
                     sidebarOpen ? 'Hide navigation' : 'Show navigation'
                   }
                   aria-pressed={sidebarOpen}
-                  className="food-topbar-nav-btn"
+                  className="module-topbar-nav-btn"
                 >
                   <svg
                     width="15"
@@ -801,19 +749,19 @@ export function Food() {
                     <path d="M7.5 3.5v13" />
                   </svg>
                 </button>
-                <h2 className="food-topbar-title">Food</h2>
-                <div className="food-topbar-nav-buttons">
+                <h2 className="module-topbar-title">Food</h2>
+                <div className="module-topbar-nav-buttons">
                   <button
                     onClick={() => setWeekOffset((o) => o - 1)}
                     aria-label="Previous week"
-                    className="food-topbar-nav-btn"
+                    className="module-topbar-nav-btn"
                   >
                     ‹
                   </button>
                   <button
                     onClick={() => setWeekOffset((o) => o + 1)}
                     aria-label="Next week"
-                    className="food-topbar-nav-btn"
+                    className="module-topbar-nav-btn"
                   >
                     ›
                   </button>
@@ -821,14 +769,14 @@ export function Food() {
                 <button
                   onClick={() => setWeekOffset(0)}
                   disabled={weekOffset === 0}
-                  className="food-topbar-today"
+                  className="module-topbar-today"
                 >
                   Today
                 </button>
-                <span className="food-topbar-sub">Week {weekNumber}</span>
+                <span className="module-topbar-sub">Week {weekNumber}</span>
               </div>
               <div
-                className="food-tabs"
+                className="module-tabs"
                 style={{ margin: isMobile ? '0 auto' : undefined }}
               >
                 <Segmented
@@ -843,7 +791,7 @@ export function Food() {
                   ariaLabel="Food sections"
                 />
               </div>
-              <div className="food-topbar-actions">
+              <div className="module-topbar-actions">
                 <button
                   onClick={() => openLogModal()}
                   className="food-primary-button"

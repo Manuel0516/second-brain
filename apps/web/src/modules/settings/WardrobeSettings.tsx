@@ -97,10 +97,7 @@ export function WardrobeSettings() {
             title="Scheduling"
             description="Choose where new outfit plans are added. You can choose another calendar when scheduling."
           >
-            <fieldset
-              disabled={busy}
-              style={{ border: 0, padding: 0, margin: 0 }}
-            >
+            <fieldset className="settings-fieldset" disabled={busy}>
               <Field label="Default calendar">
                 <Dropdown
                   ariaLabel="Default wardrobe calendar"
@@ -188,16 +185,7 @@ export function WardrobeSettings() {
             title="Categories"
             description="Renaming a category updates its garments. To remove a category, move its active and archived garments to another category first."
           >
-            <fieldset
-              disabled={busy}
-              style={{
-                border: 0,
-                padding: 0,
-                margin: 0,
-                display: 'grid',
-                gap: 14,
-              }}
-            >
+            <fieldset className="settings-fieldset-stack" disabled={busy}>
               <div className="wardrobe-settings-list">
                 {prefs.categories.map((category) => (
                   <div className="wardrobe-settings-row" key={category}>
@@ -237,7 +225,7 @@ export function WardrobeSettings() {
                       </form>
                     ) : (
                       <>
-                        <span style={{ flex: 1, color: 'var(--text-primary)' }}>
+                        <span className="wardrobe-settings-name">
                           {category}
                         </span>
                         <div className="cal-card-actions">

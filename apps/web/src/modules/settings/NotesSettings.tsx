@@ -63,23 +63,8 @@ export function NotesSettings() {
   return (
     <div style={{ display: 'grid', gap: 16 }}>
       <div className="settings-header">
-        <h1
-          style={{
-            fontSize: 20,
-            fontWeight: 700,
-            color: 'var(--text-primary)',
-            margin: 0,
-          }}
-        >
-          Notes
-        </h1>
-        <p
-          style={{
-            fontSize: 13,
-            color: 'var(--text-secondary)',
-            margin: '4px 0 0',
-          }}
-        >
+        <h1 className="page-title">Notes</h1>
+        <p className="page-subtitle">
           Marker styles, favourite colours, and favourite covers for the notes
           editor.
         </p>

@@ -49,39 +49,23 @@ export interface ExerciseCandidate {
 }
 
 /**
- * Keep the plan picker and live-session picker on the same exercise source.
- * Ordered so exercises matching `sessionType`'s curated defaults (e.g. Legs →
- * Squat, Leg Press, ...) come first, and every other known exercise — any
- * category, any session type — follows below rather than being hidden.
+ * Keep the plan picker and live-session picker on the same exercise source:
+ * only exercises that actually exist, alphabetically, with no session-type
+ * preset or filter applied.
  */
 export function mergeExerciseCandidates(
   dbExercises: Exercise[],
-  sessionType: string,
 ): ExerciseCandidate[] {
   const seen = new Set<string>()
-  const primary: ExerciseCandidate[] = []
-  const rest: ExerciseCandidate[] = []
-  const libraryCategory = sessionType === 'Cardio' ? 'cardio' : 'strength'
-  const libraryNames = new Set(
-    (EXERCISE_LIBRARY[sessionType] || []).map((name) => name.toLowerCase()),
-  )
-
-  for (const exercise of dbExercises) {
-    const key = exercise.name.toLowerCase()
-    if (seen.has(key)) continue
-    seen.add(key)
-    ;(libraryNames.has(key) ? primary : rest).push({
-      name: exercise.name,
-      category: exercise.category,
+  return dbExercises
+    .filter((exercise) => {
+      const key = exercise.name.toLowerCase()
+      if (seen.has(key)) return false
+      seen.add(key)
+      return true
     })
-  }
-  for (const name of EXERCISE_LIBRARY[sessionType] || []) {
-    const key = name.toLowerCase()
-    if (seen.has(key)) continue
-    seen.add(key)
-    primary.push({ name, category: libraryCategory })
-  }
-  return [...primary, ...rest]
+    .map(({ name, category }) => ({ name, category }))
+    .sort((a, b) => a.name.localeCompare(b.name))
 }
 
 // ponytail: PREV_PERFORMANCE hints are fake data, but SessionWizard.tsx still

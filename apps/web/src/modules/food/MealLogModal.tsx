@@ -10,6 +10,7 @@ import {
   updateMealLog,
   type MealLog,
 } from './api'
+import { CloseIcon } from '../../components/CloseIcon'
 
 interface MealLogModalProps {
   open: boolean
@@ -464,7 +465,7 @@ export function MealLogModal({
             className="food-meallog-close"
             aria-label="Close"
           >
-            ✕
+            <CloseIcon />
           </button>
         </div>
 
@@ -587,7 +588,7 @@ export function MealLogModal({
                         aria-label={`Remove photo ${index + 1}`}
                         disabled={uploading || analyzing}
                       >
-                        ✕
+                        <CloseIcon />
                       </button>
                     </div>
                   ))}

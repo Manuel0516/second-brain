@@ -597,14 +597,6 @@
   text-transform: uppercase;
 }
 
-.assistant-secure-field input {
-  min-height: 38px;
-  padding: 8px 10px;
-  border: 1px solid var(--border-strong);
-  border-radius: var(--r-md);
-  background: var(--bg-raised);
-  color: var(--text-primary);
-}
 .assistant-confirm-actions button,
 .assistant-undo button,
 .assistant-error button {

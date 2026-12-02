@@ -297,15 +297,7 @@ export function Calendar() {
   }, [])
 
   return (
-    <div
-      style={{
-        display: 'flex',
-        height: '100vh',
-        overflow: 'hidden',
-        background: 'var(--bg-base)',
-        animation: 'fadeUp .4s cubic-bezier(.16,1,.3,1) both',
-      }}
-    >
+    <div className="app-page">
       {/* ── Rail (always visible on desktop, toggles with sidebar on mobile) ── */}
       {(!isRailMobile || sidebarOpen) && (
         <AppRail active="calendar" onNavigate={navigate} />

@@ -5,6 +5,8 @@ import { IconButton } from '../../components/IconButton'
 import { SidebarShell } from '../../components/SidebarShell'
 import { useAuth } from '../../context/AuthContext'
 import { useSettings } from '../../context/SettingsContext'
+import { CloseIcon } from '../../components/CloseIcon'
+import './settings.css'
 
 function SettingsSkeleton() {
   return (
@@ -14,23 +16,10 @@ function SettingsSkeleton() {
         <div className="skeleton" style={{ height: 14, width: 280 }} />
       </div>
       {[0, 1, 2].map((card) => (
-        <div
-          key={card}
-          style={{
-            padding: 16,
-            border: '1px solid var(--border)',
-            borderRadius: 'var(--r-md)',
-            background: 'var(--bg-base)',
-            display: 'grid',
-            gap: 12,
-          }}
-        >
+        <div className="settings-skeleton-card" key={card}>
           <div className="skeleton" style={{ height: 14, width: 140 }} />
-          <div className="skeleton" style={{ height: 38, borderRadius: 7 }} />
-          <div
-            className="skeleton"
-            style={{ height: 38, width: '70%', borderRadius: 7 }}
-          />
+          <div className="skeleton settings-skeleton-line" />
+          <div className="skeleton settings-skeleton-line-short" />
         </div>
       ))}
     </div>
@@ -47,21 +36,6 @@ const NAV_ITEMS = [
   { to: '/settings/ai', label: 'AI assistant', disabled: false },
   { to: '/settings/security', label: 'Security', disabled: true },
 ]
-
-const navBtnStyle: React.CSSProperties = {
-  width: 26,
-  height: 26,
-  background: 'var(--bg-elevated)',
-  border: '1px solid var(--border)',
-  borderRadius: 6,
-  color: 'var(--text-secondary)',
-  display: 'flex',
-  alignItems: 'center',
-  justifyContent: 'center',
-  fontSize: 14,
-  cursor: 'pointer',
-  transition: 'background .15s',
-}
 
 export function SettingsLayout() {
   const navigate = useNavigate()
@@ -87,15 +61,7 @@ export function SettingsLayout() {
   }
 
   return (
-    <div
-      style={{
-        display: 'flex',
-        height: '100vh',
-        overflow: 'hidden',
-        background: 'var(--bg-base)',
-        animation: 'fadeUp .4s cubic-bezier(.16,1,.3,1) both',
-      }}
-    >
+    <div className="app-page">
       {/* On mobile, hide rail when sidebar is closed */}
       {(!isMobile || sidebarOpen) && (
         <AppRail active="settings" onNavigate={navigate} />
@@ -120,19 +86,7 @@ export function SettingsLayout() {
           actions={
             <>
               <IconButton
-                icon={
-                  <svg
-                    width="16"
-                    height="16"
-                    viewBox="0 0 20 20"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="1.8"
-                    strokeLinecap="round"
-                  >
-                    <path d="M5 5l10 10M15 5L5 15" />
-                  </svg>
-                }
+                icon={<CloseIcon size={16} />}
                 label="Close settings navigation"
                 onClick={() => setSidebarOpen(false)}
                 size="sm"
@@ -148,18 +102,7 @@ export function SettingsLayout() {
               item.disabled ? (
                 <div
                   key={item.to}
-                  className="settings-nav-item disabled"
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                    minHeight: 38,
-                    padding: '6px 10px',
-                    borderRadius: 8,
-                    color: 'var(--text-tertiary)',
-                    fontSize: 13,
-                    cursor: 'default',
-                  }}
+                  className="settings-nav-item disabled settings-nav-disabled"
                 >
                   <span>{item.label}</span>
                   <span className="integration-status">Soon</span>
@@ -172,39 +115,8 @@ export function SettingsLayout() {
                   className={({ isActive }) =>
                     `settings-nav-item ${isActive ? 'active' : ''}`
                   }
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    minHeight: 38,
-                    padding: '6px 10px',
-                    borderRadius: 8,
-                    textDecoration: 'none',
-                    fontSize: 13,
-                    color: 'var(--text-secondary)',
-                    transition: 'background .14s, color .14s',
-                  }}
-                  onMouseEnter={(e) => {
-                    if (!e.currentTarget.classList.contains('active')) {
-                      e.currentTarget.style.background =
-                        'color-mix(in srgb, var(--text-primary) 4%, transparent)'
-                    }
-                  }}
-                  onMouseLeave={(e) => {
-                    if (!e.currentTarget.classList.contains('active')) {
-                      e.currentTarget.style.background = 'transparent'
-                    }
-                  }}
                 >
-                  {({ isActive }) => (
-                    <span
-                      style={{
-                        color: isActive ? 'var(--text-primary)' : undefined,
-                        fontWeight: isActive ? 600 : 400,
-                      }}
-                    >
-                      {item.label}
-                    </span>
-                  )}
+                  <span>{item.label}</span>
                 </NavLink>
               ),
             )}
@@ -213,52 +125,15 @@ export function SettingsLayout() {
           {/* Admin nav — only visible to admins, at the bottom */}
           {user?.role === 'admin' && (
             <>
-              <div
-                style={{
-                  height: 1,
-                  margin: '8px 10px',
-                  background: 'var(--border)',
-                }}
-              />
+              <div className="settings-nav-divider" />
               <NavLink
                 to="/settings/admin"
                 end
                 className={({ isActive }) =>
                   `settings-nav-item ${isActive ? 'active' : ''}`
                 }
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  minHeight: 38,
-                  padding: '6px 10px',
-                  borderRadius: 8,
-                  textDecoration: 'none',
-                  fontSize: 13,
-                  color: 'var(--text-secondary)',
-                  transition: 'background .14s, color .14s',
-                }}
-                onMouseEnter={(e) => {
-                  if (!e.currentTarget.classList.contains('active')) {
-                    e.currentTarget.style.background =
-                      'color-mix(in srgb, var(--text-primary) 4%, transparent)'
-                  }
-                }}
-                onMouseLeave={(e) => {
-                  if (!e.currentTarget.classList.contains('active')) {
-                    e.currentTarget.style.background = 'transparent'
-                  }
-                }}
               >
-                {({ isActive }) => (
-                  <span
-                    style={{
-                      color: isActive ? 'var(--text-primary)' : undefined,
-                      fontWeight: isActive ? 600 : 400,
-                    }}
-                  >
-                    Admin
-                  </span>
-                )}
+                <span>Admin</span>
               </NavLink>
             </>
           )}
@@ -283,27 +158,12 @@ export function SettingsLayout() {
           }}
         >
           {/* Topbar with toggle button + title + account name */}
-          <div
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: 10,
-              padding: '18px 28px 14px',
-              borderBottom: '1px solid var(--border)',
-              flexShrink: 0,
-            }}
-          >
+          <div className="settings-topbar">
             <button
               onClick={toggleSidebar}
               aria-label={sidebarOpen ? 'Hide navigation' : 'Show navigation'}
               aria-pressed={sidebarOpen}
-              style={navBtnStyle}
-              onMouseEnter={(e) =>
-                (e.currentTarget.style.background = 'var(--bg-raised)')
-              }
-              onMouseLeave={(e) =>
-                (e.currentTarget.style.background = 'var(--bg-elevated)')
-              }
+              className="cal-toolbar-button"
             >
               <svg
                 width="15"
@@ -319,28 +179,9 @@ export function SettingsLayout() {
                 <path d="M7.5 3.5v13" />
               </svg>
             </button>
-            <h2
-              style={{
-                fontSize: 17,
-                fontWeight: 700,
-                letterSpacing: '-.01em',
-                color: 'var(--text-primary)',
-                margin: 0,
-              }}
-            >
-              Settings
-            </h2>
+            <h2 className="settings-topbar-title">Settings</h2>
             {user?.username && (
-              <span
-                style={{
-                  fontSize: 13,
-                  color: 'var(--text-tertiary)',
-                  marginLeft: 'auto',
-                  fontFamily: 'var(--font-mono)',
-                }}
-              >
-                {user.username}
-              </span>
+              <span className="settings-topbar-meta">{user.username}</span>
             )}
           </div>
 

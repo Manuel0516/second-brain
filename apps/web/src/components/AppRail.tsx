@@ -119,6 +119,7 @@ function RailBtn({
 }) {
   return (
     <button
+      className={`app-rail-button${active ? ' active' : ''}`}
       title={title}
       onClick={(e) => {
         e.currentTarget.style.animation = 'none'
@@ -127,35 +128,7 @@ function RailBtn({
           'railPop .35s cubic-bezier(.16,1,.3,1) both'
         onClick?.()
       }}
-      style={{
-        width: 40,
-        height: 40,
-        border: 'none',
-        borderRadius: 8,
-        background: active
-          ? 'color-mix(in srgb, var(--text-primary) 8%, transparent)'
-          : 'transparent',
-        color: active ? (color ?? 'var(--accent)') : 'var(--text-tertiary)',
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        cursor: 'pointer',
-        transition: 'background .2s, color .2s',
-        flexShrink: 0,
-      }}
-      onMouseEnter={(e) => {
-        if (!active) {
-          e.currentTarget.style.color = 'var(--text-primary)'
-          e.currentTarget.style.background =
-            'color-mix(in srgb, var(--text-primary) 6%, transparent)'
-        }
-      }}
-      onMouseLeave={(e) => {
-        if (!active) {
-          e.currentTarget.style.color = 'var(--text-tertiary)'
-          e.currentTarget.style.background = 'transparent'
-        }
-      }}
+      style={active && color ? { color } : undefined}
     >
       {children}
     </button>
@@ -173,21 +146,7 @@ export function AppRail({ active, onNavigate }: Props) {
   const logoSrc = logoAssetFor(settings.visual_style)
 
   return (
-    <div
-      className="app-rail"
-      style={{
-        width: 64,
-        flexShrink: 0,
-        background: 'var(--bg-base)',
-        borderRight: '1px solid var(--border)',
-        display: 'flex',
-        flexDirection: 'column',
-        alignItems: 'center',
-        padding: '14px 0 16px',
-        gap: 5,
-        zIndex: 10,
-      }}
-    >
+    <div className="app-rail">
       <div
         style={{
           width: 34,

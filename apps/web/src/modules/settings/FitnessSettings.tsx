@@ -10,23 +10,8 @@ export function FitnessSettings() {
   return (
     <div style={{ display: 'grid', gap: 16 }}>
       <div className="settings-header">
-        <h1
-          style={{
-            fontSize: 20,
-            fontWeight: 700,
-            color: 'var(--text-primary)',
-            margin: 0,
-          }}
-        >
-          Fitness
-        </h1>
-        <p
-          style={{
-            fontSize: 13,
-            color: 'var(--text-secondary)',
-            margin: '4px 0 0',
-          }}
-        >
+        <h1 className="page-title">Fitness</h1>
+        <p className="page-subtitle">
           Rest timer, units, and weekly training targets.
         </p>
       </div>

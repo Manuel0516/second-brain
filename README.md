@@ -5,7 +5,7 @@
 <h1 align="center">Second Brain</h1>
 
 <p align="center">
-  A private, self-hosted life OS for your calendar, notes, training, food, and AI.
+  A private, self-hosted life OS for your calendar, notes, training, food, wardrobe, and AI.
 </p>
 
 <p align="center">
@@ -25,14 +25,15 @@ on infrastructure you control.
 
 ## What is included
 
-| Area          | Available today                                                                                     |
-| ------------- | --------------------------------------------------------------------------------------------------- |
-| **Calendar**  | Day, adaptive week, and month views; recurrence; reminders; Google sync; ICS subscriptions; sharing |
-| **Notes**     | Nested rich-text pages, search, backlinks, databases, CRDT collaboration, sharing, PDF export       |
-| **Fitness**   | Workout planning and live logging, exercise library, goals, body metrics, records, and trends       |
-| **Food**      | Meals, macros, hydration, produce, targets, history, trends, and optional photo analysis            |
-| **Assistant** | Tool-based chat, confirmations, undo, memories, capability controls, and optional Telegram access   |
-| **Platform**  | Multiple local accounts, roles, TOTP, themes, granular settings, JSON export, responsive UI         |
+| Area          | Available today                                                                                                                |
+| ------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| **Calendar**  | Day, adaptive week, and month views; recurrence; reminders; right-click quick actions; Google sync; ICS subscriptions; sharing |
+| **Notes**     | Nested rich-text pages, search, backlinks, databases, CRDT collaboration, sharing, PDF export                                  |
+| **Fitness**   | Workout planning and live logging, exercise library, goals, body metrics, records, and trends                                  |
+| **Wardrobe**  | Garments with photos, categories, archive, outfits, calendar scheduling, and optional weather/AI outfit suggestions            |
+| **Food**      | Meals, macros, hydration, produce, targets, history, trends, and optional photo analysis                                       |
+| **Assistant** | Tool-based chat, confirmations, undo, memories, capability controls, and optional Telegram access                              |
+| **Platform**  | Multiple local accounts, roles, TOTP, themes, granular settings, JSON export, responsive UI                                    |
 
 The current public build does **not** include finance or investment tracking.
 See the [complete feature guide](docs/public/features.md) for exact behavior and

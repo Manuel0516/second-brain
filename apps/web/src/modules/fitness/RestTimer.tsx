@@ -10,19 +10,7 @@ export function RestTimer({ restCount, restTotal, onSkip }: Props) {
   const offset = circumference * (1 - restCount / restTotal)
 
   return (
-    <div
-      style={{
-        background: 'var(--bg-elevated)',
-        border: '1px solid var(--fit-accent-border)',
-        borderRadius: 'var(--r-lg)',
-        padding: '20px 24px',
-        display: 'flex',
-        alignItems: 'center',
-        gap: '20px',
-        marginBottom: '16px',
-        animation: 'springIn .3s cubic-bezier(.16,1,.3,1) both',
-      }}
-    >
+    <div className="fit-rest-timer">
       <div
         style={{
           position: 'relative',
@@ -58,55 +46,14 @@ export function RestTimer({ restCount, restTotal, onSkip }: Props) {
             style={{ transition: 'stroke-dashoffset 1s linear' }}
           />
         </svg>
-        <div
-          style={{
-            position: 'absolute',
-            inset: 0,
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            fontFamily: 'var(--font-mono)',
-            fontSize: '17px',
-            fontWeight: 700,
-            color: 'var(--fit-accent)',
-          }}
-        >
-          {restCount}
-        </div>
+        <div className="fit-rest-timer-count">{restCount}</div>
       </div>
       <div style={{ flex: 1 }}>
-        <div
-          style={{
-            fontSize: '13px',
-            fontWeight: 600,
-            color: 'var(--text-primary)',
-            marginBottom: '4px',
-          }}
-        >
-          Rest timer
-        </div>
-        <div
-          style={{
-            fontSize: '12px',
-            color: 'var(--text-tertiary)',
-            marginBottom: '10px',
-          }}
-        >
+        <div className="fit-rest-timer-title">Rest timer</div>
+        <div className="fit-rest-timer-hint">
           {restTotal} seconds · breathe, reset
         </div>
-        <button
-          onClick={onSkip}
-          style={{
-            height: '28px',
-            padding: '0 12px',
-            background: 'var(--border)',
-            border: '1px solid var(--border-strong)',
-            borderRadius: 'var(--r-md)',
-            color: 'var(--text-secondary)',
-            fontSize: '12px',
-            cursor: 'pointer',
-          }}
-        >
+        <button className="fit-rest-timer-skip" onClick={onSkip}>
           Skip rest →
         </button>
       </div>

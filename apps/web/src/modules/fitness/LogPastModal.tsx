@@ -12,7 +12,8 @@ import {
 } from './api'
 import { SESSION_TYPES } from './sessionTypes'
 import { useSettings } from '../../context/SettingsContext'
-import { fromDisplayWeight } from './units'
+import { fromDisplayWeight, parseDecimal } from './units'
+import { CloseIcon } from '../../components/CloseIcon'
 
 interface SetDraft {
   reps: string
@@ -288,7 +289,7 @@ export function LogPastModal({ open, onClose, onSaved }: Props) {
               reps: parseInt(set.reps, 10) || 0,
               weight: set.weight
                 ? fromDisplayWeight(
-                    parseInt(set.weight, 10),
+                    parseDecimal(set.weight) ?? 0,
                     settings.fitness_weight_unit,
                   )
                 : null,
@@ -341,7 +342,7 @@ export function LogPastModal({ open, onClose, onSaved }: Props) {
             className="fit-logpast-close"
             aria-label="Close"
           >
-            ✕
+            <CloseIcon />
           </button>
         </div>
 
@@ -483,7 +484,7 @@ export function LogPastModal({ open, onClose, onSaved }: Props) {
                         aria-label={`Remove ${draft.name}`}
                         onClick={() => removeExercise(exIdx)}
                       >
-                        ×
+                        <CloseIcon />
                       </button>
                     </header>
 
@@ -497,7 +498,7 @@ export function LogPastModal({ open, onClose, onSaved }: Props) {
                             aria-label={`Remove set ${setIdx + 1}`}
                             onClick={() => removeSet(exIdx, setIdx)}
                           >
-                            ×
+                            <CloseIcon />
                           </button>
                           <div className="fit-history-set-fields">
                             {isCardio ? (
@@ -560,7 +561,8 @@ export function LogPastModal({ open, onClose, onSaved }: Props) {
                                 <label>
                                   <span>{settings.fitness_weight_unit}</span>
                                   <input
-                                    type="number"
+                                    type="text"
+                                    inputMode="decimal"
                                     value={set.weight}
                                     onChange={(e) =>
                                       updateSet(
@@ -645,20 +647,11 @@ export function LogPastModal({ open, onClose, onSaved }: Props) {
           <label className="cal-field">
             <span>Notes / PRs</span>
             <textarea
+              className="input"
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
               placeholder="Bench PR 92 kg · felt strong today…"
-              style={{
-                minHeight: '60px',
-                resize: 'vertical',
-                border: '1px solid var(--border-strong)',
-                borderRadius: 'var(--r-md)',
-                background: 'var(--bg-base)',
-                color: 'var(--text-primary)',
-                font: '400 13px var(--font-ui)',
-                padding: '8px 10px',
-                boxSizing: 'border-box',
-              }}
+              style={{ minHeight: '60px', resize: 'vertical' }}
             />
           </label>
 

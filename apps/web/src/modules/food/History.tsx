@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { ConfirmDialog } from '../../components/ConfirmDialog'
 import { BodyMetricLog } from '../fitness/BodyMetricLog'
 import { fetchMealLogs, deleteMealLog, type MealLog } from './api'
+import { CloseIcon } from '../../components/CloseIcon'
 
 interface HistoryProps {
   onSaved: () => void
@@ -81,36 +82,16 @@ export function History({
           )}
         </h3>
 
-        {loading && (
-          <p
-            style={{
-              color: 'var(--text-tertiary)',
-              fontSize: '13px',
-            }}
-          >
-            Loading…
-          </p>
-        )}
+        {loading && <p className="muted">Loading…</p>}
 
         {error && (
-          <p
-            role="alert"
-            style={{
-              color: '#d9573f',
-              fontSize: '13px',
-            }}
-          >
+          <p className="food-history-error" role="alert">
             {error}
           </p>
         )}
 
         {!loading && !error && meals.length === 0 && (
-          <p
-            style={{
-              color: 'var(--text-tertiary)',
-              fontSize: '13px',
-            }}
-          >
+          <p className="muted">
             No logged meals yet. Use the <strong>Log meal</strong> button to get
             started.
           </p>
@@ -220,17 +201,7 @@ export function History({
                     aria-label="Delete meal"
                     title="Delete"
                   >
-                    <svg
-                      width="12"
-                      height="12"
-                      viewBox="0 0 20 20"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="1.8"
-                      strokeLinecap="round"
-                    >
-                      <path d="M5 5l10 10M15 5L5 15" />
-                    </svg>
+                    <CloseIcon size={12} />
                   </button>
                 </div>
               </div>

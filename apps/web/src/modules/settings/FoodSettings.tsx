@@ -15,25 +15,8 @@ export function FoodSettings() {
   return (
     <div style={{ display: 'grid', gap: 16 }}>
       <div className="settings-header">
-        <h1
-          style={{
-            fontSize: 20,
-            fontWeight: 700,
-            color: 'var(--text-primary)',
-            margin: 0,
-          }}
-        >
-          Food
-        </h1>
-        <p
-          style={{
-            fontSize: 13,
-            color: 'var(--text-secondary)',
-            margin: '4px 0 0',
-          }}
-        >
-          Daily meal goal and nutrition targets.
-        </p>
+        <h1 className="page-title">Food</h1>
+        <p className="page-subtitle">Daily meal goal and nutrition targets.</p>
       </div>
 
       <SettingsCard title="Targets">

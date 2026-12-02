@@ -20,6 +20,7 @@ import {
 } from './api'
 import { OutfitAssistant } from './OutfitAssistant'
 import './wardrobe.css'
+import { CloseIcon } from '../../components/CloseIcon'
 
 type Tab = 'clothes' | 'outfits' | 'schedule'
 const tabs: Tab[] = ['clothes', 'outfits', 'schedule']
@@ -255,6 +256,33 @@ export function Wardrobe() {
     outfits[0]?.id ||
     ''
 
+  const thumbs = (ids: string[]) =>
+    ids
+      .map((id) => garments.find((value) => value.id === id))
+      .filter((item): item is Garment => Boolean(item))
+  const navigateTab = (next: Tab) => {
+    setTab(next)
+    if (isMobile) setNavOpen(false)
+  }
+  const navRow = (
+    label: string,
+    count: number,
+    pressed: boolean,
+    onClick: () => void,
+    ariaLabel?: string,
+  ) => (
+    <button
+      key={label}
+      className="wardrobe-nav-row"
+      aria-label={ariaLabel}
+      aria-pressed={pressed}
+      onClick={onClick}
+    >
+      <span>{label}</span>
+      <span className="wardrobe-nav-count">{count}</span>
+    </button>
+  )
+
   return (
     <div className="wardrobe-page">
       {(!isMobile || navOpen) && (
@@ -272,7 +300,7 @@ export function Wardrobe() {
         ariaLabel="Wardrobe navigation"
         actions={
           <IconButton
-            icon="×"
+            icon={<CloseIcon size={16} />}
             label="Close navigation"
             onClick={() => setNavOpen(false)}
             className="sidebar-close"
@@ -280,79 +308,46 @@ export function Wardrobe() {
         }
       >
         <div className="wardrobe-sidebar-content" inert={!navOpen}>
-          <div className="wardrobe-section-label">Collection</div>
           <nav aria-label="Collections" className="wardrobe-sidebar-list">
-            <button
-              className="wardrobe-nav-row"
-              aria-pressed={tab === 'clothes' && !showArchived && !category}
-              onClick={() => browseCategory('')}
-            >
-              <span>All clothes</span>
-              <span className="wardrobe-nav-count">
-                {garments.filter((item) => !item.archived).length}
-              </span>
-            </button>
-            <button
-              className="wardrobe-nav-row"
-              aria-pressed={tab === 'outfits'}
-              onClick={() => {
-                setTab('outfits')
-                if (isMobile) setNavOpen(false)
-              }}
-            >
-              <span>Saved outfits</span>
-              <span className="wardrobe-nav-count">{outfits.length}</span>
-            </button>
-            <button
-              className="wardrobe-nav-row"
-              aria-pressed={tab === 'schedule'}
-              onClick={() => {
-                setTab('schedule')
-                if (isMobile) setNavOpen(false)
-              }}
-            >
-              <span>Outfit schedule</span>
-              <span className="wardrobe-nav-count">{schedule.length}</span>
-            </button>
+            {navRow(
+              'All clothes',
+              garments.filter((item) => !item.archived).length,
+              tab === 'clothes' && !showArchived && !category,
+              () => browseCategory(''),
+            )}
+            {navRow('Outfits', outfits.length, tab === 'outfits', () =>
+              navigateTab('outfits'),
+            )}
+            {navRow('Schedule', schedule.length, tab === 'schedule', () =>
+              navigateTab('schedule'),
+            )}
           </nav>
           <div className="wardrobe-section-label">Categories</div>
           <nav
             aria-label="Garment categories"
             className="wardrobe-sidebar-list"
           >
-            {categoryNames.map((name) => (
-              <button
-                key={name}
-                className="wardrobe-nav-row"
-                aria-label={`Category: ${name}`}
-                aria-pressed={
-                  tab === 'clothes' && !showArchived && category === name
-                }
-                onClick={() => browseCategory(name)}
-              >
-                <span>{name}</span>
-                <span className="wardrobe-nav-count">
-                  {
-                    garments.filter(
-                      (item) => !item.archived && item.category === name,
-                    ).length
-                  }
-                </span>
-              </button>
-            ))}
+            {categoryNames.map((name) =>
+              navRow(
+                name,
+                garments.filter(
+                  (item) => !item.archived && item.category === name,
+                ).length,
+                tab === 'clothes' && !showArchived && category === name,
+                () => browseCategory(name),
+                `Category: ${name}`,
+              ),
+            )}
           </nav>
-          <div className="wardrobe-section-label">Storage</div>
-          <button
-            className="wardrobe-nav-row"
-            aria-label="Archived"
-            aria-pressed={tab === 'clothes' && showArchived}
-            onClick={() => browseCategory('', true)}
-          >
-            <span>Archived clothes</span>
-            <span className="wardrobe-nav-count">
-              {garments.filter((item) => item.archived).length}
-            </span>
-          </button>
+          <div className="wardrobe-sidebar-list wardrobe-sidebar-foot">
+            {navRow(
+              'Archived',
+              garments.filter((item) => item.archived).length,
+              tab === 'clothes' && showArchived,
+              () => browseCategory('', true),
+              'Archived',
+            )}
+          </div>
         </div>
       </SidebarShell>
       {navOpen && isMobile && (
@@ -363,10 +358,15 @@ export function Wardrobe() {
         />
       )}
       <main className="wardrobe-main">
-        <header className="wardrobe-topbar">
-          <div className="wardrobe-heading">
-            <IconButton
-              icon={
+        <header className="module-topbar">
+          <div className="module-topbar-row">
+            <div className="module-topbar-nav">
+              <button
+                className="module-topbar-nav-btn"
+                aria-label={navOpen ? 'Hide navigation' : 'Show navigation'}
+                aria-pressed={navOpen}
+                onClick={() => setNavOpen(!navOpen)}
+              >
                 <svg
                   width="15"
                   height="15"
@@ -374,57 +374,92 @@ export function Wardrobe() {
                   fill="none"
                   stroke="currentColor"
                   strokeWidth="1.6"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  aria-hidden="true"
                 >
                   <rect x="2.5" y="3.5" width="15" height="13" rx="2" />
                   <path d="M7.5 3.5v13" />
                 </svg>
-              }
-              label={navOpen ? 'Hide navigation' : 'Show navigation'}
-              pressed={navOpen}
-              onClick={() => setNavOpen(!navOpen)}
-              variant="raised"
-              className="wardrobe-nav-toggle"
-            />
-            <h1>Wardrobe</h1>
-          </div>
-          <div className="wardrobe-tabs">
-            <Segmented
-              value={tab}
-              options={tabs}
-              onChange={setTab}
-              labels={{
-                clothes: 'Clothes',
-                outfits: 'Outfits',
-                schedule: 'Schedule',
-              }}
-              ariaLabel="Wardrobe view"
-            />
-          </div>
-          {tab !== 'schedule' && (
-            <div className="cal-card-actions wardrobe-topbar-actions">
-              <button
-                className="primary"
-                disabled={busy || loading}
-                onClick={openEditor}
-              >
-                {tab === 'clothes' ? '+ Add garment' : '+ Create outfit'}
               </button>
+              <h2 className="module-topbar-title">Wardrobe</h2>
+              <span className="module-topbar-sub">
+                {garments.filter((item) => !item.archived).length} pieces ·
+                {outfits.length} outfits
+              </span>
             </div>
-          )}
+            <div className="module-tabs">
+              <Segmented
+                value={tab}
+                options={tabs}
+                onChange={setTab}
+                labels={{
+                  clothes: 'Clothes',
+                  outfits: 'Outfits',
+                  schedule: 'Schedule',
+                }}
+                ariaLabel="Wardrobe view"
+              />
+            </div>
+            <div className="module-topbar-actions">
+              {tab === 'schedule' ? (
+                <Link className="btn" to="/calendar">
+                  Open calendar
+                </Link>
+              ) : (
+                <button
+                  className="btn primary"
+                  disabled={busy || loading}
+                  onClick={openEditor}
+                >
+                  <svg
+                    width="13"
+                    height="13"
+                    viewBox="0 0 20 20"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2.2"
+                    strokeLinecap="round"
+                    aria-hidden="true"
+                  >
+                    <path d="M10 4v12M4 10h12" />
+                  </svg>
+                  {tab === 'clothes' ? 'Add garment' : 'New outfit'}
+                </button>
+              )}
+            </div>
+          </div>
         </header>
         <div className="wardrobe-content">
           {error && (
-            <div className="cal-card wardrobe-error" role="alert">
-              <p>{error}</p>
+            <div className="wardrobe-error" role="alert">
+              <span>{error}</span>
               <button disabled={busy} onClick={() => void act(async () => {})}>
-                Retry loading
+                Retry
               </button>
             </div>
           )}
           {loading ? (
-            <p role="status">Loading your wardrobe…</p>
+            <p className="wardrobe-muted" role="status">
+              Loading…
+            </p>
           ) : (
             <>
+              {tab !== 'schedule' && (
+                <label className="wardrobe-search">
+                  <span className="wardrobe-visually-hidden">Search {tab}</span>
+                  <input
+                    type="search"
+                    value={search}
+                    onChange={(e) => setSearch(e.target.value)}
+                    placeholder={
+                      tab === 'outfits'
+                        ? 'Search outfits'
+                        : `Search ${showArchived ? 'archived' : (category || 'clothes').toLowerCase()}`
+                    }
+                  />
+                </label>
+              )}
               {tab === 'outfits' && preferences?.ai_outfits_enabled && (
                 <OutfitAssistant
                   mode="outfits"
@@ -436,73 +471,39 @@ export function Wardrobe() {
                   onSaved={load}
                 />
               )}
-              {tab !== 'schedule' && (
-                <div className="wardrobe-toolbar">
-                  <div>
-                    <h2>
-                      {tab === 'outfits'
-                        ? 'Saved outfits'
-                        : showArchived
-                          ? 'Archived clothes'
-                          : category || 'All clothes'}
-                    </h2>
-                    <p>
-                      {tab === 'outfits'
-                        ? 'Put together a look, then plan when to wear it.'
-                        : showArchived
-                          ? 'Keep past pieces without losing your saved looks.'
-                          : 'Your collection, ready for your next outfit.'}
-                    </p>
-                  </div>
-                  <label className="cal-field wardrobe-search">
-                    <span className="wardrobe-visually-hidden">
-                      Search {tab}
-                    </span>
-                    <input
-                      type="search"
-                      value={search}
-                      onChange={(e) => setSearch(e.target.value)}
-                      placeholder={
-                        tab === 'outfits'
-                          ? 'Search outfits…'
-                          : 'Search clothes…'
-                      }
-                    />
-                  </label>
-                </div>
-              )}
 
               {tab === 'clothes' && garmentDraft && (
                 <form className="cal-card wardrobe-form" onSubmit={saveGarment}>
-                  <h2>{garmentDraft.id ? 'Edit garment' : 'Add garment'}</h2>
+                  <div className="cal-card-head">
+                    <h3>{garmentDraft.id ? 'Edit garment' : 'New garment'}</h3>
+                    <button
+                      type="button"
+                      className="cal-card-close"
+                      aria-label="Close"
+                      onClick={() => {
+                        setGarmentDraft(null)
+                        setPhoto(null)
+                      }}
+                    >
+                      <CloseIcon />
+                    </button>
+                  </div>
                   <fieldset disabled={busy}>
                     <div className="wardrobe-fields">
-                      {(['name', 'brand', 'size', 'color'] as const).map(
-                        (field) => (
-                          <label className="cal-field" key={field}>
-                            <span>{field}</span>
-                            <input
-                              required={field === 'name'}
-                              maxLength={
-                                field === 'name'
-                                  ? 255
-                                  : field === 'size'
-                                    ? 50
-                                    : 100
-                              }
-                              value={garmentDraft[field]}
-                              onChange={(e) =>
-                                setGarmentDraft({
-                                  ...garmentDraft,
-                                  [field]: e.target.value,
-                                })
-                              }
-                            />
-                          </label>
-                        ),
-                      )}
-                    </div>
-                    <div className="wardrobe-fields">
+                      <label className="cal-field">
+                        <span>Name</span>
+                        <input
+                          required
+                          maxLength={255}
+                          value={garmentDraft.name}
+                          onChange={(e) =>
+                            setGarmentDraft({
+                              ...garmentDraft,
+                              name: e.target.value,
+                            })
+                          }
+                        />
+                      </label>
                       <Field label="Category">
                         <Dropdown
                           ariaLabel="Category"
@@ -539,10 +540,27 @@ export function Wardrobe() {
                                 category: event.target.value,
                               })
                             }
-                            placeholder="e.g. Swimwear"
+                            placeholder="Swimwear"
                           />
                         </label>
                       )}
+                    </div>
+                    <div className="wardrobe-fields">
+                      {(['brand', 'size', 'color'] as const).map((field) => (
+                        <label className="cal-field" key={field}>
+                          <span>{field}</span>
+                          <input
+                            maxLength={field === 'size' ? 50 : 100}
+                            value={garmentDraft[field]}
+                            onChange={(e) =>
+                              setGarmentDraft({
+                                ...garmentDraft,
+                                [field]: e.target.value,
+                              })
+                            }
+                          />
+                        </label>
+                      ))}
                     </div>
                     <label className="cal-field">
                       <span>Notes</span>
@@ -557,22 +575,34 @@ export function Wardrobe() {
                         }
                       />
                     </label>
-                    <label className="cal-field">
-                      <span>Photo</span>
-                      <input
-                        type="file"
-                        accept="image/*"
-                        onChange={(e) => setPhoto(e.target.files?.[0] ?? null)}
-                      />
-                    </label>
-                    {garmentDraft.photo_file_id && !photo && (
-                      <div className="wardrobe-photo-edit">
+                    <div className="wardrobe-photo-edit">
+                      {garmentDraft.photo_file_id && !photo && (
                         <img
                           src={`/api/files/${garmentDraft.photo_file_id}`}
                           alt={garmentDraft.name || 'Garment photo'}
                         />
+                      )}
+                      <label className="wardrobe-file">
+                        <input
+                          type="file"
+                          accept="image/*"
+                          aria-label="Photo"
+                          onChange={(e) =>
+                            setPhoto(e.target.files?.[0] ?? null)
+                          }
+                        />
+                        <span>
+                          {photo
+                            ? photo.name
+                            : garmentDraft.photo_file_id
+                              ? 'Replace photo'
+                              : 'Add photo'}
+                        </span>
+                      </label>
+                      {garmentDraft.photo_file_id && !photo && (
                         <button
                           type="button"
+                          className="wardrobe-link"
                           onClick={() =>
                             setGarmentDraft({
                               ...garmentDraft,
@@ -580,10 +610,10 @@ export function Wardrobe() {
                             })
                           }
                         >
-                          Remove photo
+                          Remove
                         </button>
-                      </div>
-                    )}
+                      )}
+                    </div>
                     <label className="wardrobe-check">
                       <input
                         type="checkbox"
@@ -595,19 +625,25 @@ export function Wardrobe() {
                           })
                         }
                       />
-                      Archive garment
+                      Archived
                     </label>
-                    <div className="cal-card-actions">
-                      <button
-                        type="button"
-                        className="ghost"
-                        onClick={() => {
-                          setGarmentDraft(null)
-                          setPhoto(null)
-                        }}
-                      >
-                        Cancel
-                      </button>
+                    <div className="cal-card-actions wardrobe-form-actions">
+                      {garmentDraft.id && (
+                        <button
+                          type="button"
+                          className="danger"
+                          onClick={() =>
+                            setRemove({
+                              path: `garments/${garmentDraft.id}`,
+                              title: `Delete ${garmentDraft.name}?`,
+                              detail:
+                                'Remove it from outfits first, or archive it instead.',
+                            })
+                          }
+                        >
+                          Delete
+                        </button>
+                      )}
                       <button className="primary" type="submit">
                         {busy ? 'Saving…' : 'Save garment'}
                       </button>
@@ -618,7 +654,17 @@ export function Wardrobe() {
 
               {tab === 'outfits' && outfitDraft && (
                 <form className="cal-card wardrobe-form" onSubmit={saveOutfit}>
-                  <h2>{outfitDraft.id ? 'Edit outfit' : 'Create outfit'}</h2>
+                  <div className="cal-card-head">
+                    <h3>{outfitDraft.id ? 'Edit outfit' : 'New outfit'}</h3>
+                    <button
+                      type="button"
+                      className="cal-card-close"
+                      aria-label="Close"
+                      onClick={() => setOutfitDraft(null)}
+                    >
+                      <CloseIcon />
+                    </button>
+                  </div>
                   <fieldset disabled={busy}>
                     <label className="cal-field">
                       <span>Name</span>
@@ -648,49 +694,69 @@ export function Wardrobe() {
                       />
                     </label>
                     <fieldset className="wardrobe-selection">
-                      <legend>Choose garments</legend>
-                      {garments
-                        .filter(
-                          (item) =>
-                            !item.archived ||
-                            outfitDraft.garment_ids.includes(item.id),
-                        )
-                        .map((item) => (
-                          <label className="wardrobe-check" key={item.id}>
-                            <input
-                              type="checkbox"
-                              checked={outfitDraft.garment_ids.includes(
-                                item.id,
+                      <legend>Garments</legend>
+                      <div className="wardrobe-pick-grid">
+                        {garments
+                          .filter(
+                            (item) =>
+                              !item.archived ||
+                              outfitDraft.garment_ids.includes(item.id),
+                          )
+                          .map((item) => (
+                            <label className="wardrobe-pick" key={item.id}>
+                              <input
+                                type="checkbox"
+                                checked={outfitDraft.garment_ids.includes(
+                                  item.id,
+                                )}
+                                onChange={(e) =>
+                                  setOutfitDraft({
+                                    ...outfitDraft,
+                                    garment_ids: e.target.checked
+                                      ? [...outfitDraft.garment_ids, item.id]
+                                      : outfitDraft.garment_ids.filter(
+                                          (id) => id !== item.id,
+                                        ),
+                                  })
+                                }
+                              />
+                              {item.photo_file_id ? (
+                                <img
+                                  loading="lazy"
+                                  src={`/api/files/${item.photo_file_id}`}
+                                  alt=""
+                                />
+                              ) : (
+                                <span
+                                  className="wardrobe-pick-blank"
+                                  aria-hidden="true"
+                                />
                               )}
-                              onChange={(e) =>
-                                setOutfitDraft({
-                                  ...outfitDraft,
-                                  garment_ids: e.target.checked
-                                    ? [...outfitDraft.garment_ids, item.id]
-                                    : outfitDraft.garment_ids.filter(
-                                        (id) => id !== item.id,
-                                      ),
-                                })
-                              }
-                            />
-                            {item.name}
-                            {item.archived ? ' (archived)' : ''}
-                          </label>
-                        ))}
+                              <span>{item.name}</span>
+                            </label>
+                          ))}
+                      </div>
                       {!garments.some((item) => !item.archived) && (
-                        <p>
-                          Add garments in Clothes to start building outfits.
-                        </p>
+                        <p className="wardrobe-muted">No clothes yet.</p>
                       )}
                     </fieldset>
-                    <div className="cal-card-actions">
-                      <button
-                        type="button"
-                        className="ghost"
-                        onClick={() => setOutfitDraft(null)}
-                      >
-                        Cancel
-                      </button>
+                    <div className="cal-card-actions wardrobe-form-actions">
+                      {outfitDraft.id && (
+                        <button
+                          type="button"
+                          className="danger"
+                          onClick={() =>
+                            setRemove({
+                              path: `outfits/${outfitDraft.id}`,
+                              title: `Delete ${outfitDraft.name}?`,
+                              detail:
+                                'Calendar events are kept; only the outfit link is removed.',
+                            })
+                          }
+                        >
+                          Delete
+                        </button>
+                      )}
                       <button
                         className="primary"
                         type="submit"
@@ -705,13 +771,19 @@ export function Wardrobe() {
 
               {tab === 'clothes' && (
                 <>
-                  <p className="wardrobe-count">
-                    {filteredGarments.length}{' '}
-                    {showArchived ? 'archived' : 'active'} garments
-                  </p>
                   <div className="wardrobe-grid">
                     {filteredGarments.map((item) => (
-                      <article className="cal-card wardrobe-card" key={item.id}>
+                      <button
+                        type="button"
+                        className="wardrobe-tile"
+                        key={item.id}
+                        disabled={busy}
+                        aria-label={`Edit ${item.name}`}
+                        onClick={() => {
+                          setGarmentDraft({ ...item })
+                          setPhoto(null)
+                        }}
+                      >
                         {item.photo_file_id ? (
                           <img
                             loading="lazy"
@@ -720,279 +792,199 @@ export function Wardrobe() {
                             alt={item.name}
                           />
                         ) : (
-                          <div
+                          <span
                             className="wardrobe-photo wardrobe-placeholder"
                             aria-hidden="true"
                           >
                             <svg
-                              width="52"
-                              height="52"
+                              width="36"
+                              height="36"
                               viewBox="0 0 20 20"
                               fill="none"
                               stroke="currentColor"
                               strokeWidth="1"
-                              aria-hidden="true"
                             >
                               <path d="M7 3 3 5 1 9l4 2v6h10v-6l4-2-2-4-4-2c0 3-6 3-6 0Z" />
                             </svg>
-                          </div>
+                          </span>
                         )}
-                        <div>
-                          <h2>{item.name}</h2>
-                          <p>
-                            {[item.category, item.brand, item.size, item.color]
-                              .filter(Boolean)
-                              .join(' · ')}
-                          </p>
-                        </div>
-                        {item.notes && (
-                          <p className="wardrobe-notes">{item.notes}</p>
-                        )}
-                        <div className="cal-card-actions">
-                          <button
-                            disabled={busy}
-                            className="ghost"
-                            onClick={() => {
-                              setGarmentDraft({ ...item })
-                              setPhoto(null)
-                            }}
-                          >
-                            Edit
-                          </button>
-                          <button
-                            disabled={busy}
-                            className="danger"
-                            onClick={() =>
-                              setRemove({
-                                path: `garments/${item.id}`,
-                                title: `Delete ${item.name}?`,
-                                detail:
-                                  'Garments used in outfits must be removed from those outfits first. You can also archive this garment.',
-                              })
-                            }
-                          >
-                            Delete
-                          </button>
-                        </div>
-                      </article>
+                        <span className="wardrobe-tile-name">{item.name}</span>
+                        <span className="wardrobe-tile-meta">
+                          {[item.brand, item.color]
+                            .filter(Boolean)
+                            .join(' · ') || item.category}
+                        </span>
+                      </button>
                     ))}
                   </div>
                   {!filteredGarments.length && (
-                    <div className="cal-card wardrobe-empty">
-                      <h2>
-                        {garments.length
-                          ? 'No matching garments'
-                          : 'Start with your first garment'}
-                      </h2>
-                      <p>
-                        {garments.length
-                          ? 'Try another search, category, or archive filter.'
-                          : 'Add a photo and a few details, then combine your clothes into outfits.'}
-                      </p>
-                    </div>
+                    <p className="wardrobe-muted wardrobe-empty">
+                      {garments.length
+                        ? 'No matching garments'
+                        : 'No clothes yet'}
+                    </p>
                   )}
                 </>
               )}
 
               {tab === 'outfits' && (
                 <>
-                  <p className="wardrobe-count">
-                    {filteredOutfits.length} saved outfits
-                  </p>
                   <div className="wardrobe-grid wardrobe-outfit-grid">
                     {filteredOutfits.map((item) => (
                       <article
-                        className="cal-card wardrobe-card wardrobe-outfit-card"
+                        className="wardrobe-outfit"
                         key={item.id}
                         id={`outfit-${item.id}`}
                         data-selected={params.get('outfit') === item.id}
                       >
-                        <h2>{item.name}</h2>
-                        {item.notes && (
-                          <p className="wardrobe-notes">{item.notes}</p>
-                        )}
-                        <ul className="wardrobe-outfit-items">
-                          {item.garment_ids.map((id) => {
-                            const garment = garments.find(
-                              (value) => value.id === id,
-                            )
-                            return (
-                              garment && (
-                                <li key={id}>
-                                  {garment.photo_file_id && (
-                                    <img
-                                      loading="lazy"
-                                      src={`/api/files/${garment.photo_file_id}`}
-                                      alt=""
-                                    />
-                                  )}
-                                  <span>
-                                    {garment.name}
-                                    {garment.archived ? ' (archived)' : ''}
-                                  </span>
-                                </li>
-                              )
-                            )
-                          })}
-                        </ul>
-                        <div className="cal-card-actions">
-                          <button
-                            disabled={busy}
-                            className="ghost"
-                            onClick={() =>
-                              setOutfitDraft({
-                                ...item,
-                                garment_ids: [...item.garment_ids],
-                              })
-                            }
-                          >
-                            Edit
-                          </button>
-                          <button
-                            className="primary"
-                            onClick={() => {
-                              setOutfitId(item.id)
-                              setTab('schedule')
-                            }}
-                          >
-                            Schedule
-                          </button>
-                          <button
-                            disabled={busy}
-                            className="danger"
-                            onClick={() =>
-                              setRemove({
-                                path: `outfits/${item.id}`,
-                                title: `Delete ${item.name}?`,
-                                detail:
-                                  'Existing calendar events stay in your calendar. Their outfit link will be removed.',
-                              })
-                            }
-                          >
-                            Delete
-                          </button>
+                        <div className="wardrobe-outfit-strip">
+                          {thumbs(item.garment_ids).map((garment) =>
+                            garment.photo_file_id ? (
+                              <img
+                                key={garment.id}
+                                loading="lazy"
+                                src={`/api/files/${garment.photo_file_id}`}
+                                alt={garment.name}
+                                title={garment.name}
+                              />
+                            ) : (
+                              <span key={garment.id} title={garment.name}>
+                                {garment.name.slice(0, 1)}
+                              </span>
+                            ),
+                          )}
+                        </div>
+                        <div className="wardrobe-outfit-row">
+                          <div>
+                            <h3>{item.name}</h3>
+                            <p className="wardrobe-tile-meta">
+                              {item.garment_ids.length} pieces
+                            </p>
+                          </div>
+                          <div className="cal-card-actions">
+                            <button
+                              disabled={busy}
+                              className="ghost"
+                              onClick={() =>
+                                setOutfitDraft({
+                                  ...item,
+                                  garment_ids: [...item.garment_ids],
+                                })
+                              }
+                            >
+                              Edit
+                            </button>
+                            <button
+                              className="ghost"
+                              onClick={() => {
+                                setOutfitId(item.id)
+                                setTab('schedule')
+                              }}
+                            >
+                              Schedule
+                            </button>
+                          </div>
                         </div>
                       </article>
                     ))}
                   </div>
                   {!filteredOutfits.length && (
-                    <div className="cal-card wardrobe-empty">
-                      <h2>
-                        {outfits.length
-                          ? 'No matching outfits'
-                          : 'Build your first look'}
-                      </h2>
-                      <p>
-                        Choose garments from your wardrobe and save an outfit to
-                        wear again.
-                      </p>
-                    </div>
+                    <p className="wardrobe-muted wardrobe-empty">
+                      {outfits.length
+                        ? 'No matching outfits'
+                        : 'No outfits yet'}
+                    </p>
                   )}
                 </>
               )}
 
               {tab === 'schedule' && (
-                <>
-                  <section className="cal-card wardrobe-form">
-                    <h2>Plan an outfit</h2>
-                    <p>
-                      Choose a saved outfit or get a weather-based suggestion
-                      for the same date and calendar.
-                    </p>
-                    <form
-                      onSubmit={(event) => {
-                        event.preventDefault()
-                        void act(async () => {
-                          await wardrobeRequest('schedule', 'POST', {
-                            outfit_id: selectedOutfit,
-                            calendar_id: selectedCalendar,
-                            date,
-                            timezone: settings.timezone,
-                          })
+                <div className="wardrobe-schedule">
+                  <form
+                    className="cal-card wardrobe-form wardrobe-schedule-form"
+                    onSubmit={(event) => {
+                      event.preventDefault()
+                      void act(async () => {
+                        await wardrobeRequest('schedule', 'POST', {
+                          outfit_id: selectedOutfit,
+                          calendar_id: selectedCalendar,
+                          date,
+                          timezone: settings.timezone,
                         })
-                      }}
-                    >
-                      <fieldset disabled={busy}>
-                        <div className="wardrobe-fields">
-                          <Field label="Outfit">
-                            <Dropdown
-                              ariaLabel="Outfit"
-                              options={outfits.map((item) => ({
-                                value: item.id,
-                                label: item.name,
-                              }))}
-                              value={selectedOutfit}
-                              onChange={setOutfitId}
-                              placeholder="Choose an outfit"
-                            />
-                          </Field>
-                          <label className="cal-field">
-                            <span>Date</span>
-                            <input
-                              required
-                              type="date"
-                              value={date}
-                              onChange={(e) => setDate(e.target.value)}
-                            />
-                          </label>
-                          <Field label="Calendar">
-                            <Dropdown
-                              ariaLabel="Calendar"
-                              options={calendars.map((item) => ({
-                                value: item.id,
-                                label: item.name,
-                              }))}
-                              value={selectedCalendar}
-                              onChange={setCalendarId}
-                              placeholder="Choose a calendar"
-                            />
-                          </Field>
-                        </div>
-                        <div className="cal-card-actions">
-                          <button
-                            type="submit"
-                            className="primary"
-                            disabled={!outfits.length || !calendars.length}
-                          >
-                            {busy ? 'Saving…' : 'Add to calendar'}
-                          </button>
-                        </div>
-                      </fieldset>
-                      {!outfits.length && (
-                        <p>Create an outfit first to schedule it.</p>
-                      )}
-                      {!calendars.length && (
-                        <p>
-                          Create a local calendar in Calendar to schedule
-                          outfits.
-                        </p>
-                      )}
-                    </form>
-                    {preferences?.weather_planning_enabled && (
-                      <OutfitAssistant
-                        embedded
-                        mode="weather"
-                        date={date}
-                        onDateChange={setDate}
-                        calendarId={selectedCalendar}
-                        timezone={settings.timezone}
-                        garments={garments}
-                        onSaved={load}
-                      />
-                    )}
-                  </section>
-                  <h2>Scheduled outfits</h2>
-                  {!schedule.length && <p>No outfits scheduled yet.</p>}
-                  {schedule.map((item) => (
-                    <article
-                      className="cal-card wardrobe-plan"
-                      key={item.event_id}
-                    >
-                      <div>
-                        <h3>{item.title}</h3>
-                        <p>
+                      })
+                    }}
+                  >
+                    <fieldset disabled={busy}>
+                      <div className="wardrobe-fields">
+                        <Field label="Outfit">
+                          <Dropdown
+                            ariaLabel="Outfit"
+                            options={outfits.map((item) => ({
+                              value: item.id,
+                              label: item.name,
+                            }))}
+                            value={selectedOutfit}
+                            onChange={setOutfitId}
+                            placeholder="No outfits yet"
+                          />
+                        </Field>
+                        <label className="cal-field">
+                          <span>Date</span>
+                          <input
+                            required
+                            type="date"
+                            value={date}
+                            onChange={(e) => setDate(e.target.value)}
+                          />
+                        </label>
+                        <Field label="Calendar">
+                          <Dropdown
+                            ariaLabel="Calendar"
+                            options={calendars.map((item) => ({
+                              value: item.id,
+                              label: item.name,
+                            }))}
+                            value={selectedCalendar}
+                            onChange={setCalendarId}
+                            placeholder="No local calendar"
+                          />
+                        </Field>
+                      </div>
+                      <div className="cal-card-actions wardrobe-form-actions">
+                        <button
+                          type="submit"
+                          className="primary"
+                          disabled={!outfits.length || !calendars.length}
+                        >
+                          {busy ? 'Saving…' : 'Add to calendar'}
+                        </button>
+                      </div>
+                    </fieldset>
+                  </form>
+                  {preferences?.weather_planning_enabled && (
+                    <OutfitAssistant
+                      embedded
+                      mode="weather"
+                      date={date}
+                      onDateChange={setDate}
+                      calendarId={selectedCalendar}
+                      timezone={settings.timezone}
+                      garments={garments}
+                      onSaved={load}
+                    />
+                  )}
+                  <div className="wardrobe-section-label">Planned</div>
+                  {!schedule.length && (
+                    <p className="wardrobe-muted">Nothing planned</p>
+                  )}
+                  <ul className="wardrobe-plans">
+                    {schedule.map((item) => (
+                      <li className="wardrobe-plan" key={item.event_id}>
+                        <time>
                           {new Intl.DateTimeFormat(undefined, {
-                            dateStyle: 'full',
+                            weekday: 'short',
+                            day: 'numeric',
+                            month: 'short',
                             timeZone: item.timezone,
                           }).format(
                             new Date(
@@ -1002,33 +994,28 @@ export function Wardrobe() {
                                 : `${item.start_at}Z`,
                             ),
                           )}
-                        </p>
-                      </div>
-                      <div className="cal-card-actions">
+                        </time>
                         <Link
                           to={`/wardrobe?tab=outfits&outfit=${item.outfit_id}`}
                         >
-                          View outfit
+                          {item.title}
                         </Link>
-                        <Link to="/calendar">Calendar</Link>
-                        <button
-                          className="danger"
+                        <IconButton
+                          icon=<CloseIcon />
+                          label={`Remove ${item.title}`}
                           disabled={busy}
                           onClick={() =>
                             setRemove({
                               path: `schedule/${item.event_id}`,
                               title: 'Remove scheduled outfit?',
-                              detail:
-                                'This disconnects the outfit. The calendar event and saved outfit are kept.',
+                              detail: 'The calendar event and outfit are kept.',
                             })
                           }
-                        >
-                          Remove
-                        </button>
-                      </div>
-                    </article>
-                  ))}
-                </>
+                        />
+                      </li>
+                    ))}
+                  </ul>
+                </div>
               )}
             </>
           )}
@@ -1043,6 +1030,10 @@ export function Wardrobe() {
           if (remove) {
             const path = remove.path
             setRemove(null)
+            if (!path.startsWith('schedule/')) {
+              setGarmentDraft(null)
+              setOutfitDraft(null)
+            }
             void act(async () => {
               await wardrobeRequest(path, 'DELETE')
             })

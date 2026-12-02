@@ -6,24 +6,10 @@ import { Dropdown } from '../../components/Dropdown'
 import { Popover } from '../../components/Popover'
 import { CreatePageMenu } from './CreatePageMenu'
 import type { Page } from './types'
+import { CloseIcon } from '../../components/CloseIcon'
 
 // Same long-press delay as the calendar sidebar reorder.
 const LONG_PRESS_DELAY = 375
-
-const CloseIcon = () => (
-  <svg
-    width="16"
-    height="16"
-    viewBox="0 0 20 20"
-    fill="none"
-    stroke="currentColor"
-    strokeWidth="1.8"
-    strokeLinecap="round"
-    aria-hidden="true"
-  >
-    <path d="M5 5l10 10M15 5L5 15" />
-  </svg>
-)
 
 const ChevronIcon = () => (
   <svg
@@ -471,7 +457,7 @@ export function Sidebar({
               }}
               onKeyDown={(event) => keyboardReorder(event, page)}
             >
-              ⋯
+              <span className="calendar-menu-dots" aria-hidden="true" />
             </button>
             {menuFor === page.id && (
               <Popover
@@ -486,7 +472,7 @@ export function Sidebar({
                 <div className="cal-card-head">
                   <h3>Edit page</h3>
                   <IconButton
-                    icon={<CloseIcon />}
+                    icon={<CloseIcon size={16} />}
                     label="Close"
                     onClick={() => setMenuFor(null)}
                     size="sm"
@@ -607,7 +593,7 @@ export function Sidebar({
             onCreate={(type) => onCreate(null, type)}
           />
           <IconButton
-            icon={<CloseIcon />}
+            icon={<CloseIcon size={16} />}
             label="Close navigation"
             onClick={() => onClose?.()}
             size="md"
@@ -648,7 +634,7 @@ export function Sidebar({
                     )}
                     {onSetTemplate && (
                       <IconButton
-                        icon={<CloseIcon />}
+                        icon={<CloseIcon size={16} />}
                         label={`Remove template ${template.title || 'Untitled'}`}
                         onClick={() => onSetTemplate(template.id, false)}
                         size="sm"

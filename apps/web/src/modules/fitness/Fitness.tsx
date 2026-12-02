@@ -17,7 +17,7 @@ import { BodyMetricLog } from './BodyMetricLog'
 import { BodyMetricForm } from './BodyMetricForm'
 import { BodyWeightCard } from '../../components/BodyWeightCard'
 import { useSettings } from '../../context/SettingsContext'
-import { toDisplayWeight, fromDisplayWeight } from './units'
+import { toDisplayWeight, fromDisplayWeight, parseDecimal } from './units'
 import type { ActiveSession } from './exerciseLibrary'
 import {
   PREV_PERFORMANCE,
@@ -46,6 +46,7 @@ import {
   type WorkoutSession,
 } from './api'
 import './fitness.css'
+import { CloseIcon } from '../../components/CloseIcon'
 
 const TABS = ['overview', 'stats', 'history'] as const
 type FitnessTab = (typeof TABS)[number]
@@ -640,7 +641,7 @@ export function Fitness() {
             set_number: idx + 1,
             reps: set.r ? parseInt(set.r, 10) || 0 : null,
             weight: set.w
-              ? fromDisplayWeight(parseFloat(set.w), weightUnit)
+              ? fromDisplayWeight(parseDecimal(set.w) ?? 0, weightUnit)
               : null,
             distance_km: set.distance_km ? parseFloat(set.distance_km) : null,
             duration_min: set.duration_min
@@ -720,15 +721,7 @@ export function Fitness() {
   }) // intentional: no deps
 
   return (
-    <div
-      className="fitness-page"
-      style={{
-        display: 'flex',
-        height: '100vh',
-        overflow: 'hidden',
-        background: 'var(--bg-base)',
-      }}
-    >
+    <div className="fitness-page">
       {(!isRailMobile || sidebarOpen) && (
         <AppRail active="fitness" onNavigate={navigate} />
       )}
@@ -747,19 +740,7 @@ export function Fitness() {
           open={sidebarOpen}
           actions={
             <IconButton
-              icon={
-                <svg
-                  width="16"
-                  height="16"
-                  viewBox="0 0 20 20"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="1.8"
-                  strokeLinecap="round"
-                >
-                  <path d="M5 5l10 10M15 5L5 15" />
-                </svg>
-              }
+              icon={<CloseIcon size={16} />}
               label="Close navigation"
               onClick={() => setSidebarOpen(false)}
               size="md"
@@ -769,28 +750,15 @@ export function Fitness() {
         >
           <div className="fit-sidebar-content">
             {/* This week */}
-            <div
-              style={{
-                fontFamily: 'var(--font-mono)',
-                fontSize: '10px',
-                textTransform: 'uppercase',
-                letterSpacing: '.07em',
-                color: 'var(--text-tertiary)',
-                fontWeight: 600,
-                marginBottom: '10px',
-              }}
-            >
-              This week
-            </div>
+            <div className="fit-sidebar-label">This week</div>
             <div style={{ display: 'flex', gap: '5px', marginBottom: '18px' }}>
               {currentWeekDays.map((day, i) => {
                 const hasSession = day.hasSession
                 return (
                   <div
+                    className="fit-sidebar-day"
                     key={i}
                     style={{
-                      flex: 1,
-                      height: '36px',
                       background: hasSession
                         ? 'var(--fit-accent-tint)'
                         : day.isToday
@@ -799,38 +767,16 @@ export function Fitness() {
                       border: day.isToday
                         ? '1px solid color-mix(in srgb, var(--accent) 30%, transparent)'
                         : 'none',
-                      borderRadius: '5px',
-                      display: 'flex',
-                      alignItems: 'flex-end',
-                      padding: '3px',
                     }}
                   >
-                    {hasSession && (
-                      <div
-                        style={{
-                          width: '100%',
-                          height: '100%',
-                          background: 'var(--fit-accent)',
-                          borderRadius: '3px',
-                          opacity: 0.9,
-                        }}
-                      />
-                    )}
+                    {hasSession && <div className="fit-sidebar-day-fill" />}
                   </div>
                 )
               })}
             </div>
 
             {settings.fitness_weekly_session_target != null && (
-              <div
-                style={{
-                  padding: '9px 10px',
-                  marginBottom: '18px',
-                  background: 'var(--bg-elevated)',
-                  border: '1px solid var(--border)',
-                  borderRadius: '8px',
-                }}
-              >
+              <div className="fit-sidebar-card-spaced">
                 <ProgressBar
                   label="Weekly sessions"
                   value={weeklySessions}
@@ -850,18 +796,7 @@ export function Fitness() {
                   marginBottom: '10px',
                 }}
               >
-                <div
-                  style={{
-                    fontFamily: 'var(--font-mono)',
-                    fontSize: '10px',
-                    textTransform: 'uppercase',
-                    letterSpacing: '.07em',
-                    color: 'var(--text-tertiary)',
-                    fontWeight: 600,
-                  }}
-                >
-                  Goals
-                </div>
+                <div className="fit-sidebar-label-plain">Goals</div>
                 {goals.length > 1 && (
                   <IconButton
                     icon={
@@ -900,14 +835,7 @@ export function Fitness() {
                 {goals.length === 0 ? (
                   <>
                     {/* Bench Press goal (fallback) */}
-                    <div
-                      style={{
-                        padding: '9px 10px',
-                        background: 'var(--bg-elevated)',
-                        border: '1px solid var(--border)',
-                        borderRadius: '8px',
-                      }}
-                    >
+                    <div className="fit-sidebar-card">
                       <ProgressBar
                         label="Bench Press"
                         value={92}
@@ -916,14 +844,7 @@ export function Fitness() {
                       />
                     </div>
                     {/* Weekly volume goal (fallback) */}
-                    <div
-                      style={{
-                        padding: '9px 10px',
-                        background: 'var(--bg-elevated)',
-                        border: '1px solid var(--border)',
-                        borderRadius: '8px',
-                      }}
-                    >
+                    <div className="fit-sidebar-card">
                       <ProgressBar
                         label="Weekly volume"
                         value={weeklySessions}
@@ -945,19 +866,7 @@ export function Fitness() {
                         onPointerCancel={handleGoalPointerUp}
                         aria-label={`Reorder ${label}`}
                         className={`fit-goal-sidebar-card${dragGoalId === goal.id ? ' is-dragging' : ''}`}
-                        style={{
-                          padding: '9px 10px',
-                          background: 'var(--bg-elevated)',
-                          border: '1px solid var(--border)',
-                          borderRadius: '8px',
-                          position: 'relative',
-                          cursor: 'grab',
-                          touchAction: 'none',
-                          opacity: dragGoalId === goal.id ? 0.6 : 1,
-                          display: 'flex',
-                          alignItems: 'center',
-                          gap: 6,
-                        }}
+                        style={{ opacity: dragGoalId === goal.id ? 0.6 : 1 }}
                       >
                         <div style={{ minWidth: 0, flex: 1 }}>
                           <ProgressBar
@@ -1058,16 +967,16 @@ export function Fitness() {
             minWidth: 0,
           }}
         >
-          <div className="fit-topbar">
-            <div className="fit-topbar-row">
-              <div className="fit-topbar-nav">
+          <div className="module-topbar">
+            <div className="module-topbar-row">
+              <div className="module-topbar-nav">
                 <button
                   onClick={() => setSidebarOpen((open) => !open)}
                   aria-label={
                     sidebarOpen ? 'Hide navigation' : 'Show navigation'
                   }
                   aria-pressed={sidebarOpen}
-                  className="fit-topbar-nav-btn"
+                  className="module-topbar-nav-btn"
                 >
                   <svg
                     width="15"
@@ -1083,19 +992,19 @@ export function Fitness() {
                     <path d="M7.5 3.5v13" />
                   </svg>
                 </button>
-                <h2 className="fit-topbar-title">Fitness</h2>
-                <div className="fit-topbar-nav-buttons">
+                <h2 className="module-topbar-title">Fitness</h2>
+                <div className="module-topbar-nav-buttons">
                   <button
                     onClick={() => setWeekOffset((o) => o - 1)}
                     aria-label="Previous week"
-                    className="fit-topbar-nav-btn"
+                    className="module-topbar-nav-btn"
                   >
                     ‹
                   </button>
                   <button
                     onClick={() => setWeekOffset((o) => o + 1)}
                     aria-label="Next week"
-                    className="fit-topbar-nav-btn"
+                    className="module-topbar-nav-btn"
                   >
                     ›
                   </button>
@@ -1103,17 +1012,17 @@ export function Fitness() {
                 <button
                   onClick={() => setWeekOffset(0)}
                   disabled={weekOffset === 0}
-                  className="fit-topbar-today"
+                  className="module-topbar-today"
                 >
                   Today
                 </button>
-                <span className="fit-topbar-sub">
+                <span className="module-topbar-sub">
                   Week {weekNumber}
                   {headerSubtitle ? ` · ${headerSubtitle}` : ''}
                 </span>
               </div>
               <div
-                className="fitness-tabs"
+                className="module-tabs"
                 style={{ margin: isMobile ? '0 auto' : undefined }}
               >
                 <Segmented
@@ -1128,7 +1037,7 @@ export function Fitness() {
                   ariaLabel="Fitness sections"
                 />
               </div>
-              <div className="fit-topbar-actions">
+              <div className="module-topbar-actions">
                 <button
                   onClick={() => setShowLogPast(true)}
                   className="fit-topbar-secondary-btn"
@@ -1211,15 +1120,7 @@ export function Fitness() {
             {tab === 'stats' && (
               <>
                 {statsExerciseId ? (
-                  <div
-                    style={{
-                      marginBottom: '20px',
-                      padding: '20px',
-                      background: 'var(--bg-elevated)',
-                      border: '1px solid var(--border)',
-                      borderRadius: 'var(--r-lg)',
-                    }}
-                  >
+                  <div className="fit-panel">
                     <ExerciseStats
                       exerciseId={statsExerciseId}
                       onClose={() => setStatsExerciseId(null)}

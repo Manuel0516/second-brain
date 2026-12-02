@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { apiCall } from '../../lib/api'
 import type { CalendarData, CalendarEvent } from './types'
 import { occurrenceKey } from './types'
+import { EventContextMenu, type EventMenuTarget } from './EventContextMenu'
 
 interface Props {
   monthDate: Date
@@ -40,6 +41,9 @@ export function MonthView({
   draftReplaceKey,
 }: Props) {
   const [events, setEvents] = useState<CalendarEvent[]>([])
+  const [menu, setMenu] = useState<EventMenuTarget | null>(null)
+  const [reload, setReload] = useState(0)
+  const [error, setError] = useState('')
   const cells = useMemo(() => monthGrid(monthDate), [monthDate])
   const month = monthDate.getMonth()
   const today = new Date()
@@ -53,7 +57,7 @@ export function MonthView({
     )
       .then(async (response) => response.ok && setEvents(await response.json()))
       .catch(() => setEvents([]))
-  }, [cells, refresh])
+  }, [cells, refresh, reload])
 
   const weeks = useMemo(
     () => Array.from({ length: 6 }, (_, w) => cells.slice(w * 7, w * 7 + 7)),
@@ -89,6 +93,22 @@ export function MonthView({
 
   return (
     <div className="month-view">
+      {error && (
+        <p className="calendar-interaction-error" role="alert">
+          {error}
+        </p>
+      )}
+      <EventContextMenu
+        target={menu}
+        calendars={calendars}
+        onClose={() => setMenu(null)}
+        onOpen={onEdit}
+        onChanged={() => {
+          setError('')
+          setReload((value) => value + 1)
+        }}
+        onError={setError}
+      />
       <div className="month-weekdays">
         {WEEKDAYS.map((label, i) => (
           <div key={label} className={i >= 5 ? 'weekend' : ''}>
@@ -139,6 +159,12 @@ export function MonthView({
                         onClick={(e) => {
                           e.stopPropagation()
                           onEdit(event)
+                        }}
+                        onContextMenu={(e) => {
+                          e.preventDefault()
+                          e.stopPropagation()
+                          if (event.id === '__draft__') return
+                          setMenu({ event, x: e.clientX, y: e.clientY })
                         }}
                       >
                         {event.icon && (

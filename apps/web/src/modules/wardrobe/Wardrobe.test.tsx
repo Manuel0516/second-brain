@@ -97,10 +97,8 @@ describe('Wardrobe', () => {
 
   it('saves garment details through the native API', async () => {
     open()
-    fireEvent.click(
-      await screen.findByRole('button', { name: '+ Add garment' }),
-    )
-    fireEvent.change(screen.getByLabelText('name'), {
+    fireEvent.click(await screen.findByRole('button', { name: 'Add garment' }))
+    fireEvent.change(screen.getByLabelText('Name'), {
       target: { value: 'Running shoes' },
     })
     fireEvent.click(screen.getByRole('button', { name: 'Category' }))
@@ -143,10 +141,8 @@ describe('Wardrobe', () => {
 
   it('keeps the draft and shows an API failure when saving fails', async () => {
     open()
-    fireEvent.click(
-      await screen.findByRole('button', { name: '+ Add garment' }),
-    )
-    fireEvent.change(screen.getByLabelText('name'), {
+    fireEvent.click(await screen.findByRole('button', { name: 'Add garment' }))
+    fireEvent.change(screen.getByLabelText('Name'), {
       target: { value: 'Shirt' },
     })
     vi.mocked(wardrobeRequest).mockRejectedValueOnce(
@@ -156,7 +152,7 @@ describe('Wardrobe', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent(
       'Upload unavailable',
     )
-    expect(screen.getByLabelText('name')).toHaveValue('Shirt')
+    expect(screen.getByLabelText('Name')).toHaveValue('Shirt')
   })
 })
 
@@ -165,17 +161,15 @@ it('filters categories and returns to all clothes', async () => {
   await screen.findByAltText('Linen shirt')
   fireEvent.click(screen.getByRole('button', { name: 'Category: Shoes' }))
   expect(screen.queryByText('Linen shirt')).not.toBeInTheDocument()
-  expect(
-    screen.getByRole('heading', { name: 'No matching garments' }),
-  ).toBeVisible()
+  expect(screen.getByText('No matching garments')).toBeVisible()
   fireEvent.click(screen.getByRole('button', { name: /All clothes/ }))
   expect(screen.getByText('Linen shirt')).toBeVisible()
 })
 
 it('creates a custom category through the styled menu', async () => {
   open()
-  fireEvent.click(await screen.findByRole('button', { name: '+ Add garment' }))
-  fireEvent.change(screen.getByLabelText('name'), {
+  fireEvent.click(await screen.findByRole('button', { name: 'Add garment' }))
+  fireEvent.change(screen.getByLabelText('Name'), {
     target: { value: 'Swim shorts' },
   })
   fireEvent.click(screen.getByRole('button', { name: 'Category' }))

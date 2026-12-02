@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import { apiCall } from '../../lib/api'
 import { useAuth } from '../../context/AuthContext'
 import { SettingsCard } from '../../components/SettingsCard'
+import { CloseIcon } from '../../components/CloseIcon'
 
 interface AdminUser {
   id: string
@@ -203,192 +204,83 @@ export function AdminSettings() {
   return (
     <div style={{ display: 'grid', gap: 16 }}>
       <div className="settings-header">
-        <h1
-          style={{
-            fontSize: 20,
-            fontWeight: 700,
-            color: 'var(--text-primary)',
-            margin: 0,
-          }}
-        >
-          Admin
-        </h1>
-        <p
-          style={{
-            fontSize: 13,
-            color: 'var(--text-secondary)',
-            margin: '4px 0 0',
-          }}
-        >
-          Manage users and accounts.
-        </p>
+        <h1 className="page-title">Admin</h1>
+        <p className="page-subtitle">Manage users and accounts.</p>
       </div>
 
       <SettingsCard title={`Users (${users.length})`}>
         <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
           <button
+            className="btn primary"
             onClick={() => setShowCreate(!showCreate)}
-            style={{
-              height: 34,
-              padding: '0 14px',
-              border: '1px solid var(--accent-tint-border)',
-              borderRadius: 8,
-              background: 'var(--accent-tint)',
-              color: 'var(--accent)',
-              fontWeight: 600,
-              fontSize: 12.5,
-              cursor: 'pointer',
-            }}
           >
             {showCreate ? 'Cancel' : '+ New user'}
           </button>
         </div>
 
         {showCreate && (
-          <form
-            onSubmit={createUser}
-            style={{
-              display: 'grid',
-              gap: 10,
-              padding: '12px 0',
-              borderTop: '1px solid var(--border)',
-            }}
-          >
+          <form className="admin-create-form" onSubmit={createUser}>
             <div
               className="settings-field-row"
               style={{ display: 'grid', gap: 4 }}
             >
-              <label
-                htmlFor="admin-new-username"
-                style={{
-                  fontSize: 10,
-                  fontWeight: 600,
-                  color: 'var(--text-tertiary)',
-                  fontFamily: 'var(--font-mono)',
-                  textTransform: 'uppercase',
-                }}
-              >
+              <label className="field-label" htmlFor="admin-new-username">
                 Username
               </label>
               <input
+                className="input"
                 id="admin-new-username"
                 required
                 value={newUsername}
                 onChange={(e) => setNewUsername(e.target.value)}
-                style={{
-                  minHeight: 38,
-                  border: '1px solid var(--border-strong)',
-                  borderRadius: 7,
-                  background: 'var(--bg-elevated)',
-                  color: 'var(--text-primary)',
-                  fontSize: 13,
-                  padding: '8px 10px',
-                  outline: 'none',
-                }}
               />
             </div>
             <div
               className="settings-field-row"
               style={{ display: 'grid', gap: 4 }}
             >
-              <label
-                htmlFor="admin-new-email"
-                style={{
-                  fontSize: 10,
-                  fontWeight: 600,
-                  color: 'var(--text-tertiary)',
-                  fontFamily: 'var(--font-mono)',
-                  textTransform: 'uppercase',
-                }}
-              >
+              <label className="field-label" htmlFor="admin-new-email">
                 Email
               </label>
               <input
+                className="input"
                 id="admin-new-email"
                 type="email"
                 required
                 value={newEmail}
                 onChange={(e) => setNewEmail(e.target.value)}
-                style={{
-                  minHeight: 38,
-                  border: '1px solid var(--border-strong)',
-                  borderRadius: 7,
-                  background: 'var(--bg-elevated)',
-                  color: 'var(--text-primary)',
-                  fontSize: 13,
-                  padding: '8px 10px',
-                  outline: 'none',
-                }}
               />
             </div>
             <div
               className="settings-field-row"
               style={{ display: 'grid', gap: 4 }}
             >
-              <label
-                htmlFor="admin-new-pw"
-                style={{
-                  fontSize: 10,
-                  fontWeight: 600,
-                  color: 'var(--text-tertiary)',
-                  fontFamily: 'var(--font-mono)',
-                  textTransform: 'uppercase',
-                }}
-              >
+              <label className="field-label" htmlFor="admin-new-pw">
                 Password
               </label>
               <input
+                className="input"
                 id="admin-new-pw"
                 type="password"
                 required
                 minLength={10}
                 value={newPassword}
                 onChange={(e) => setNewPassword(e.target.value)}
-                style={{
-                  minHeight: 38,
-                  border: '1px solid var(--border-strong)',
-                  borderRadius: 7,
-                  background: 'var(--bg-elevated)',
-                  color: 'var(--text-primary)',
-                  fontSize: 13,
-                  padding: '8px 10px',
-                  outline: 'none',
-                }}
               />
             </div>
             <div
               className="settings-field-row"
               style={{ display: 'grid', gap: 4 }}
             >
-              <span
-                style={{
-                  fontSize: 10,
-                  fontWeight: 600,
-                  color: 'var(--text-tertiary)',
-                  fontFamily: 'var(--font-mono)',
-                  textTransform: 'uppercase',
-                  letterSpacing: '0.05em',
-                }}
-              >
-                Role
-              </span>
+              <span className="field-label">Role</span>
               <select
+                className="input"
                 value={newTestAccount ? 'testing' : 'user'}
                 onChange={(e) => {
                   const val = e.target.value
                   setNewTestAccount(val === 'testing')
                 }}
-                style={{
-                  minHeight: 38,
-                  border: '1px solid var(--border-strong)',
-                  borderRadius: 7,
-                  background: 'var(--bg-elevated)',
-                  color: 'var(--text-primary)',
-                  fontSize: 13,
-                  padding: '8px 10px',
-                  outline: 'none',
-                  cursor: 'pointer',
-                }}
+                style={{ cursor: 'pointer' }}
               >
                 <option value="user">User</option>
                 <option value="testing">Testing</option>
@@ -396,20 +288,7 @@ export function AdminSettings() {
               </select>
             </div>
             <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
-              <button
-                type="submit"
-                style={{
-                  height: 34,
-                  padding: '0 14px',
-                  border: '1px solid var(--accent-tint-border)',
-                  borderRadius: 8,
-                  background: 'var(--accent-tint)',
-                  color: 'var(--accent)',
-                  fontWeight: 600,
-                  fontSize: 12.5,
-                  cursor: 'pointer',
-                }}
-              >
+              <button className="btn primary" type="submit">
                 Create
               </button>
             </div>
@@ -417,24 +296,18 @@ export function AdminSettings() {
         )}
 
         {loading ? (
-          <p style={{ color: 'var(--text-tertiary)', fontSize: 13 }}>
-            Loading...
-          </p>
+          <p className="muted">Loading...</p>
         ) : (
           <div style={{ display: 'grid', gap: 4 }}>
             {users.map((u) => (
               <div
+                className="admin-user-row"
                 key={u.id}
                 style={{
-                  display: 'grid',
-                  gap: 8,
-                  padding: '10px 12px',
-                  borderRadius: 8,
                   background:
                     u.id === user?.id
                       ? 'color-mix(in srgb, var(--accent) 6%, transparent)'
                       : 'var(--bg-elevated)',
-                  border: '1px solid var(--border)',
                 }}
               >
                 {editingUser === u.id ? (
@@ -447,17 +320,7 @@ export function AdminSettings() {
                       }}
                     >
                       <div style={{ display: 'grid', gap: 3 }}>
-                        <span
-                          style={{
-                            fontSize: 9,
-                            fontWeight: 600,
-                            color: 'var(--text-tertiary)',
-                            fontFamily: 'var(--font-mono)',
-                            textTransform: 'uppercase',
-                          }}
-                        >
-                          Username
-                        </span>
+                        <span className="field-label">Username</span>
                         <input
                           value={editUsername}
                           onChange={(e) => setEditUsername(e.target.value)}
@@ -465,17 +328,7 @@ export function AdminSettings() {
                         />
                       </div>
                       <div style={{ display: 'grid', gap: 3 }}>
-                        <span
-                          style={{
-                            fontSize: 9,
-                            fontWeight: 600,
-                            color: 'var(--text-tertiary)',
-                            fontFamily: 'var(--font-mono)',
-                            textTransform: 'uppercase',
-                          }}
-                        >
-                          Email
-                        </span>
+                        <span className="field-label">Email</span>
                         <input
                           value={editEmail}
                           onChange={(e) => setEditEmail(e.target.value)}
@@ -490,31 +343,12 @@ export function AdminSettings() {
                         alignItems: 'center',
                       }}
                     >
-                      <span
-                        style={{
-                          fontSize: 9,
-                          fontWeight: 600,
-                          color: 'var(--text-tertiary)',
-                          fontFamily: 'var(--font-mono)',
-                          textTransform: 'uppercase',
-                        }}
-                      >
-                        Role
-                      </span>
+                      <span className="field-label">Role</span>
                       <select
+                        className="input"
                         value={editRole}
                         onChange={(e) => setEditRole(e.target.value)}
-                        style={{
-                          minHeight: 30,
-                          border: '1px solid var(--border-strong)',
-                          borderRadius: 6,
-                          background: 'var(--bg-elevated)',
-                          color: 'var(--text-primary)',
-                          fontSize: 12,
-                          padding: '4px 8px',
-                          outline: 'none',
-                          cursor: 'pointer',
-                        }}
+                        style={{ cursor: 'pointer' }}
                       >
                         <option value="user">User</option>
                         <option value="testing">Testing</option>
@@ -522,33 +356,14 @@ export function AdminSettings() {
                       </select>
                       <div style={{ flex: 1 }} />
                       <button
+                        className="btn sm primary"
                         onClick={() => saveEditing(u.id)}
-                        style={{
-                          height: 30,
-                          padding: '0 12px',
-                          border: '1px solid var(--accent-tint-border)',
-                          borderRadius: 6,
-                          background: 'var(--accent-tint)',
-                          color: 'var(--accent)',
-                          fontSize: 11,
-                          fontWeight: 600,
-                          cursor: 'pointer',
-                        }}
                       >
                         Save
                       </button>
                       <button
+                        className="btn sm ghost"
                         onClick={() => setEditingUser(null)}
-                        style={{
-                          height: 30,
-                          padding: '0 12px',
-                          border: '1px solid var(--border-strong)',
-                          borderRadius: 6,
-                          background: 'transparent',
-                          color: 'var(--text-tertiary)',
-                          fontSize: 11,
-                          cursor: 'pointer',
-                        }}
                       >
                         Cancel
                       </button>
@@ -563,35 +378,15 @@ export function AdminSettings() {
                     }}
                   >
                     <div style={{ flex: 1, minWidth: 0 }}>
-                      <div
-                        style={{
-                          fontSize: 13,
-                          fontWeight: 600,
-                          color: 'var(--text-primary)',
-                        }}
-                      >
+                      <div className="admin-user-name">
                         {u.username}{' '}
                         {u.id === user?.id && (
-                          <span
-                            style={{
-                              fontSize: 10,
-                              color: 'var(--accent)',
-                            }}
-                          >
-                            (you)
-                          </span>
+                          <span className="admin-user-you">(you)</span>
                         )}
                       </div>
-                      <div
-                        style={{
-                          fontSize: 11,
-                          color: 'var(--text-tertiary)',
-                        }}
-                      >
+                      <div className="admin-user-meta">
                         {u.email} ·{' '}
-                        <span style={{ textTransform: 'capitalize' }}>
-                          {u.role}
-                        </span>
+                        <span className="admin-user-role">{u.role}</span>
                         {u.is_test_account ? ' · test' : ''}
                         {!u.is_active ? ' · inactive' : ''}
                         {u.totp_enabled ? ' · 2FA' : ''}
@@ -621,84 +416,39 @@ export function AdminSettings() {
                             style={{ width: 130, ...INPUT_STYLE }}
                           />
                           <button
+                            className="btn sm primary"
                             onClick={() => changeUserPassword(u.id)}
-                            style={{
-                              height: 30,
-                              padding: '0 10px',
-                              border: '1px solid var(--accent-tint-border)',
-                              borderRadius: 6,
-                              background: 'var(--accent-tint)',
-                              color: 'var(--accent)',
-                              fontSize: 11,
-                              cursor: 'pointer',
-                            }}
                           >
                             Save
                           </button>
                           <button
+                            className="btn sm ghost"
                             onClick={() => {
                               setPasswordChangeFor(null)
                               setNewPwValue('')
                             }}
-                            style={{
-                              height: 30,
-                              padding: '0 10px',
-                              border: '1px solid var(--border-strong)',
-                              borderRadius: 6,
-                              background: 'transparent',
-                              color: 'var(--text-tertiary)',
-                              fontSize: 11,
-                              cursor: 'pointer',
-                            }}
                           >
-                            ×
+                            <CloseIcon />
                           </button>
                         </div>
                       ) : (
                         <>
                           <button
+                            className="btn sm"
                             onClick={() => startEditing(u)}
-                            style={{
-                              height: 30,
-                              padding: '0 10px',
-                              border: '1px solid var(--border-strong)',
-                              borderRadius: 6,
-                              background: 'var(--bg-raised)',
-                              color: 'var(--text-secondary)',
-                              fontSize: 11,
-                              cursor: 'pointer',
-                            }}
                           >
                             Edit
                           </button>
                           <button
+                            className="btn sm"
                             onClick={() => setPasswordChangeFor(u.id)}
-                            style={{
-                              height: 30,
-                              padding: '0 10px',
-                              border: '1px solid var(--border-strong)',
-                              borderRadius: 6,
-                              background: 'var(--bg-raised)',
-                              color: 'var(--text-secondary)',
-                              fontSize: 11,
-                              cursor: 'pointer',
-                            }}
                           >
                             Password
                           </button>
                           {u.id !== user?.id && (
                             <button
+                              className="btn sm danger"
                               onClick={() => deleteUser(u.id, u.username)}
-                              style={{
-                                height: 30,
-                                padding: '0 10px',
-                                border: '1px solid var(--border-strong)',
-                                borderRadius: 6,
-                                background: 'transparent',
-                                color: '#D9573F',
-                                fontSize: 11,
-                                cursor: 'pointer',
-                              }}
                             >
                               Delete
                             </button>
@@ -714,7 +464,7 @@ export function AdminSettings() {
         )}
 
         {error && (
-          <p role="alert" style={{ fontSize: 12, color: '#D9573F' }}>
+          <p className="form-error" role="alert">
             {error}
           </p>
         )}

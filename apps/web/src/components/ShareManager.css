@@ -37,18 +37,7 @@
   gap: 6px;
   align-items: center;
 }
-.share-form input,
-.share-form select,
-.share-person select {
-  min-height: 32px;
-  min-width: 0;
-  border: 1px solid var(--border-strong);
-  border-radius: var(--r-sm);
-  background: var(--bg-base);
-  color: var(--text-primary);
-  padding: 5px 7px;
-  font: 400 12px var(--font-ui);
-}
+
 .share-person {
   margin-top: 8px;
   color: var(--text-secondary);
