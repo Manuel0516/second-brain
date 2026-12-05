@@ -1,7 +1,7 @@
 # 0286 — ChatGPT confirms ordinary writes; notes accept checklist JSON
 
 Date: 2026-12-05
-Status: accepted (code); not yet deployed to the VPS
+Status: accepted (deployed to the VPS on 2026-12-05)
 
 ## What changed
 - Ordinary MCP writes (create, update, log, schedule) now apply as soon as the user

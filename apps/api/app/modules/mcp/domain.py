@@ -117,6 +117,8 @@ async def events(db: AsyncSession, user: User, span: s.DateRange) -> list[JSON]:
             "end_at": row.end_at.isoformat(),
             "all_day": row.all_day,
             "calendar_id": row.calendar_id,
+            "icon": row.icon,
+            "color_override": row.color_override,
         }
         for row in rows
     ]

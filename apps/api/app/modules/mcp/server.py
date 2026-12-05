@@ -522,7 +522,8 @@ def create_server(
     @tool("create_calendar_event", "brain:write", write=True)
     async def create_calendar_event(event: s.EventCreate) -> JSON:
         """Propose a calendar event; get calendar_id from list_calendars, use explicit offsets.
-        workout_type or meal_type also plans a linked workout or meal (needs fitness:write)."""
+        workout_type or meal_type also plans a linked workout or meal (needs fitness:write).
+        icon is one emoji; color_override is #RRGGBB (omit to use the calendar's color)."""
         return await propose("create_calendar_event", event)
 
     @tool("update_calendar_event", "brain:write", write=True)
@@ -533,7 +534,8 @@ def create_server(
         occurrence_start: AwareDatetime | None = None,
     ) -> JSON:
         """Propose editing an event. For one occurrence of a series use scope=this with
-        occurrence_start set to that occurrence's start_at."""
+        occurrence_start set to that occurrence's start_at. Set icon (one emoji) or
+        color_override (#RRGGBB); null removes the emoji or restores the calendar color."""
         return await propose(
             "update_calendar_event",
             s.EventUpdate(id=id, changes=changes, scope=scope, occurrence_start=occurrence_start),

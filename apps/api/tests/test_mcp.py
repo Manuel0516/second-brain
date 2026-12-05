@@ -749,6 +749,29 @@ async def test_calendar_events_are_proposed_then_created_edited_and_deleted(
 
 
 @pytest.mark.anyio
+async def test_event_emoji_and_color_can_be_set_changed_and_cleared(
+    mcp_client: AsyncClient, test_user: User, test_db_session: AsyncSession
+) -> None:
+    cal = Calendar(user_id=test_user.id, name="Personal", color="#ffffff")
+    test_db_session.add(cal)
+    await test_db_session.commit()
+    event = {**EVENT, "calendar_id": cal.id, "icon": "🏋️", "color_override": "#22aa55"}
+    created = await data(mcp_client, "create_calendar_event", {"event": event})
+    id = created["data"]["id"]
+    week = {"date_range": {"start": "2026-10-08", "end": "2026-10-08"}}
+    row = (await data(mcp_client, "get_calendar_events", week))["events"][0]
+    assert (row["icon"], row["color_override"]) == ("🏋️", "#22aa55")
+    changes = {"icon": None, "color_override": "#123456"}
+    await data(mcp_client, "update_calendar_event", {"id": id, "changes": changes})
+    row = (await data(mcp_client, "get_calendar_events", week))["events"][0]
+    assert (row["icon"], row["color_override"]) == (None, "#123456")
+    bad = await call(
+        mcp_client, "update_calendar_event", {"id": id, "changes": {"color_override": "red"}}
+    )
+    assert bad["isError"]
+
+
+@pytest.mark.anyio
 async def test_backwards_event_times_are_rejected_before_proposal(
     mcp_client: AsyncClient,
 ) -> None:

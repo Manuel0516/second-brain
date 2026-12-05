@@ -60,7 +60,9 @@ and proposed activity overlaps in Europe/Stockholm.
 Calendar, food and wardrobe proposals are applied by calling the app's own route
 handlers after approval, so sharing permissions, linked records, outfit links and live
 calendar updates behave exactly as in the UI. Food is health data and uses the fitness
-scopes. `create_calendar_event` accepts `workout_type`/`meal_type` to plan a linked
+scopes. `create_calendar_event` and `update_calendar_event` accept `icon` (one emoji) and
+`color_override` (`#RRGGBB`); `null` on update removes the emoji or restores the
+calendar color. `create_calendar_event` also accepts `workout_type`/`meal_type` to plan a linked
 workout or meal; that requires `fitness:write`. Garment photos must be added in the
 app. Delete, trash, unshare and whole-note replacement proposals are flagged high risk.
 

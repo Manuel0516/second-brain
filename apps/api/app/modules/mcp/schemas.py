@@ -64,7 +64,8 @@ class Changes(Input):
     def valid_changes(self) -> "Changes":
         if not self.model_fields_set:
             raise ValueError("Supply at least one change")
-        for field in self.model_fields_set - {"description", "due_date", "plan"}:
+        clearable = {"description", "due_date", "plan", "icon", "color_override"}
+        for field in self.model_fields_set - clearable:
             if getattr(self, field) is None:
                 raise ValueError("This field cannot be cleared")
         return self
@@ -175,6 +176,9 @@ class NoteCreate(Input):
 
 
 Short = Annotated[str, Field(max_length=255)]
+# Same limits as the calendar editor: one emoji (or short symbol) and a #RRGGBB override.
+Icon = Annotated[str, Field(min_length=1, max_length=32)]
+Color = Annotated[str, Field(pattern=calendar.HEX)]
 Amount = Annotated[float, Field(ge=0, le=100_000)]
 Units = Annotated[int, Field(ge=0, le=1_000)]
 
@@ -187,6 +191,8 @@ class EventCreate(Input):
     all_day: bool = False
     description: Text | None = None
     location: Short | None = None
+    icon: Icon | None = None
+    color_override: Color | None = None
     reminder_minutes: int | None = Field(default=None, ge=0, le=40_320)
     rrule: Literal["DAILY", "WEEKLY", "MONTHLY", "YEARLY"] | None = None
     recurrence_count: int | None = Field(default=None, ge=1, le=730)
@@ -209,6 +215,9 @@ class EventChanges(Changes):
     all_day: bool | None = None
     description: Text | None = None
     location: Short | None = None
+    # null removes the emoji or returns the event to its calendar's color.
+    icon: Icon | None = None
+    color_override: Color | None = None
     reminder_minutes: int | None = Field(default=None, ge=0, le=40_320)
 
 
