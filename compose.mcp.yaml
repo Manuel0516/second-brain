@@ -1,11 +1,27 @@
-# Opt-in environment only. No ports, public routes, networks, or tunnel credentials.
-# Operator: docker compose -f compose.yaml -f compose.mcp.yaml up -d --build api
+# Opt-in ChatGPT connector: built-in OAuth sign-in + OpenAI Secure MCP Tunnel.
+# Nothing is published to the internet: the tunnel client only dials out to OpenAI.
+# Operator: docker compose -f compose.yaml -f compose.mcp.yaml up -d --build api web mcp-tunnel
 services:
   api:
     environment:
       MCP_ENABLED: ${MCP_ENABLED:-false}
-      MCP_RESOURCE_URL: ${MCP_RESOURCE_URL:-https://brain.example.com/api/mcp}
-      MCP_ISSUER_URL: ${MCP_ISSUER_URL:-}
-      MCP_JWKS_URL: ${MCP_JWKS_URL:-}
-      MCP_SUBJECT_USERS: ${MCP_SUBJECT_USERS:-{}}
-      MCP_ALLOWED_HOSTS: ${MCP_ALLOWED_HOSTS:-["localhost:*","127.0.0.1:*","secondbrain-api:*"]}
+      MCP_RESOURCE_URL: https://${APP_HOST:?Set APP_HOST in .env}/api/mcp
+      MCP_ALLOWED_HOSTS: '["${APP_HOST}", "secondbrain-api:*", "localhost:*", "127.0.0.1:*"]'
+
+  mcp-tunnel:
+    image: ghcr.io/openai/tunnel-client:${TUNNEL_CLIENT_VERSION:?Pin an exact tunnel-client release tag}
+    restart: unless-stopped
+    # Shares the VPS network so it reaches https://APP_HOST from the VPN address Traefik
+    # allows, keeping the MCP endpoint and its OAuth server on one private origin.
+    network_mode: host
+    environment:
+      CONTROL_PLANE_API_KEY: ${CONTROL_PLANE_API_KEY:?Set the tunnel runtime key}
+      CONTROL_PLANE_TUNNEL_ID: ${CONTROL_PLANE_TUNNEL_ID:?Set the tunnel id}
+      MCP_SERVER_URL: https://${APP_HOST}/api/mcp
+      HEALTH_LISTEN_ADDR: 127.0.0.1:18080
+      LOG_FORMAT: json
+    # Forward OAuth discovery, registration and token requests through the tunnel too.
+    command: ["--forward-request-id=mcp,oauth"]
+    depends_on:
+      web:
+        condition: service_started

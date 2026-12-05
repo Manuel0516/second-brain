@@ -3,8 +3,8 @@
 The official Python MCP SDK serves stateless Streamable HTTP at `/api/mcp` inside
 FastAPI. It is disabled by default. ChatGPT is an additional client of the existing
 application services; no OpenAI SDK, second database, or parallel agent is required.
-No VPS change, deployment, push, or live ChatGPT connection was performed while
-implementing this feature.
+Second Brain is its own OAuth server and ChatGPT reaches it only through OpenAI's
+Secure MCP Tunnel; nothing is exposed to the internet.
 
 ## Existing architecture and reuse
 
@@ -43,8 +43,33 @@ and proposed activity overlaps in Europe/Stockholm.
 | Fitness reads | `get_workout_history`, `get_workout_session`, `get_workout_plan`, `get_exercise_progress`, `list_exercises` | `fitness:read` |
 | Fitness proposals | `log_workout_session`, `update_workout_session` | `fitness:write` |
 | Notes reads | `search_notes`, `get_note` | `brain:read` |
-| Notes proposals | `create_note` | `brain:write` |
-| Proposal tracking | `get_action_status` | `brain:read`; fitness proposals also require `fitness:read` |
+| Notes proposals | `create_note`, `update_note`, `append_to_note`, `replace_note_content`, `trash_note`, `restore_note` | `brain:write` |
+| Notes/link/database reads | `list_trashed_notes`, `get_links`, `get_database_schema` | `brain:read` (meal/workout links need `fitness:read`) |
+| Link and database proposals | `create_link`, `delete_link`, `create/update/delete_database_property`, `create/update/delete_database_view` | `brain:write` (meal/workout links need `fitness:write`) |
+| Fitness management reads | `get_fitness_goals`, `get_body_metrics` | `fitness:read` |
+| Fitness management proposals | `create/update/delete_exercise`, `create/update/delete_fitness_goal`, `log/update/delete_body_metric`, `add/update/delete_workout_set`, `delete_workout_session` | `fitness:write` |
+| Calendar setup proposals | `create_calendar`, `update_calendar`, `delete_calendar`, `share_calendar`, `update_calendar_share`, `unshare_calendar` | `brain:write` |
+| Calendar reads | `list_calendars`, `get_calendar_events` | `brain:read` |
+| Calendar proposals | `create_calendar_event`, `update_calendar_event`, `delete_calendar_event` | `brain:write` |
+| Food reads | `get_meal_logs`, `get_food_summary` | `fitness:read` |
+| Food proposals | `log_meal`, `update_meal_log`, `delete_meal_log`, `set_daily_food_extras` | `fitness:write` |
+| Wardrobe reads | `list_garments`, `list_outfits`, `get_outfit_schedule` | `brain:read` |
+| Wardrobe proposals | `create_garment`, `update_garment`, `delete_garment`, `create_outfit`, `update_outfit`, `delete_outfit`, `schedule_outfit`, `unschedule_outfit` | `brain:write` |
+| Proposal tracking | `get_action_status` | `brain:read`; fitness and food proposals also require `fitness:read` |
+
+Calendar, food and wardrobe proposals are applied by calling the app's own route
+handlers after approval, so sharing permissions, linked records, outfit links and live
+calendar updates behave exactly as in the UI. Food is health data and uses the fitness
+scopes. `create_calendar_event` accepts `workout_type`/`meal_type` to plan a linked
+workout or meal; that requires `fitness:write`. Garment photos must be added in the
+app. Delete, trash, unshare and whole-note replacement proposals are flagged high risk.
+
+Every MCP datetime must carry an explicit UTC offset, including inside app models.
+Approval marks the action executed in the same transaction as the change, so a change
+can never be applied while its proposal stays pending (and approved again).
+
+Deliberately not exposed: permanent note deletion, note/page sharing, settings,
+integrations, admin, file uploads and AI photo analysis. Use the app for those.
 
 Tool schemas and annotations come from the official SDK and Pydantic. Every tool
 advertises its OAuth scope. Read/write/destructive annotations match its behavior;
@@ -82,190 +107,94 @@ a corrected proposal. Existing application undo is not implemented for MCP
 proposals; restore trashed groceries through Notes or propose a corrective edit.
 Approval does not run a local AI provider or require a provider API key.
 
-## OAuth setup
+## Sign-in: Second Brain is its own OAuth server
 
-Use an established OAuth 2.1 authorization server (for example an existing Auth0
-or Keycloak deployment). This integration implements the resource server, not a
-new identity provider or registration service. The provider must:
+There is no external identity provider. The official SDK serves an OAuth 2.1
+authorization server on the same origin as `/api/mcp`:
 
-- Support authorization code with S256 PKCE and the MCP OAuth discovery contract.
-- Support the client registration method required by your ChatGPT surface (CIMD,
-  dynamic registration, or a pre-registered client as supported by the provider).
-- Accept the RFC 8707 `resource` parameter and issue a signed **access token** whose
-  `aud` is exactly `MCP_RESOURCE_URL`.
-- Publish its authorization-server discovery document and JWKS endpoint.
-- Issue RS256 or ES256 JWTs with `iss`, `aud`, `sub`, `iat`, `exp` and space-separated
-  `scope`. Opaque access tokens are not supported by this verifier.
-- Configure the exact redirect URI supplied by the ChatGPT linking flow, never a
-  wildcard redirect. Configure authorized scopes and consent in the provider.
+| Path | Purpose |
+| --- | --- |
+| `/.well-known/oauth-protected-resource/api/mcp` | Tells ChatGPT which server issues tokens |
+| `/.well-known/oauth-authorization-server` | Endpoints, scopes, PKCE `S256` |
+| `/register` | Dynamic client registration (ChatGPT registers itself once) |
+| `/authorize` | Browser step; parks the request and opens the consent page |
+| `/token` | Code exchange (PKCE checked by the SDK) and refresh-token rotation |
+| `/revoke` | Revokes the client's whole grant |
 
-Set the following environment variables (placeholders are in `.env.example`):
+`/authorize` redirects your browser to `FRONTEND_URL/connect?request=…`. You sign in
+with your normal Second Brain account (including 2FA) and see the app name, where it
+will return you, and one switch per permission. Allow issues a single-use
+authorization code for the permissions left on; Deny returns `access_denied`.
+
+Grants live in `mcp_oauth_clients` and `mcp_oauth_tokens` (migration `041`). Only
+SHA-256 hashes of request ids, codes and tokens are stored. Lifetimes: consent
+request 10 min, code 5 min, access token 1 h, refresh token 30 days, rotated on
+every use. **Settings → AI assistant → Connected AI apps** lists each connected app
+with its permissions and disconnects it immediately (all of its tokens are deleted).
+
+Registration is open by design (ChatGPT needs it) but grants nothing: every
+connection still needs a signed-in user to approve it, and every write still needs
+approval in the Assistant. Session cookies are `SameSite=strict`, so another site
+cannot approve a consent request in the background.
+
+## Configuration
 
 | Variable | Value |
 | --- | --- |
-| `MCP_ENABLED` | `true` after configuring all other fields |
-| `MCP_RESOURCE_URL` | Canonical resource URL, e.g. `https://brain.example.com/api/mcp` |
-| `MCP_ISSUER_URL` | Exact issuer in JWT `iss` (including any trailing slash) |
-| `MCP_JWKS_URL` | Trusted provider's HTTPS JWKS URL |
-| `MCP_SUBJECT_USERS` | JSON object mapping exact issuer `sub` to existing local user UUID |
-| `MCP_ALLOWED_HOSTS` | JSON array of actual private connection Host headers |
+| `MCP_ENABLED` | `true` |
+| `MCP_RESOURCE_URL` | `https://<APP_HOST>/api/mcp` (set by `compose.mcp.yaml`) |
+| `MCP_ALLOWED_HOSTS` | JSON list of accepted Host headers (set by `compose.mcp.yaml`) |
+| `FRONTEND_URL` | `https://<APP_HOST>`, used for the consent page link |
+| `TUNNEL_CLIENT_VERSION` | Exact `ghcr.io/openai/tunnel-client` release tag, never `latest` |
+| `CONTROL_PLANE_API_KEY` | Tunnel runtime key (Tunnels Read + Use), from your secret store |
+| `CONTROL_PLANE_TUNNEL_ID` | The tunnel id created in Platform settings |
 
-Get your local user ID by signing into Second Brain and inspecting `GET /api/auth/me`
-with the existing authenticated browser session. Bind only explicitly authorized
-subjects. No email matching or automatic account creation occurs. Mapping changes
-require restarting the backend. Disable access by disabling the local account,
-removing the subject mapping and restarting, or revoking access at the provider.
-JWTs remain valid until expiry unless the local account/mapping is disabled;
-configure short access-token lifetimes and provider-managed refresh-token rotation.
+`MCP_ISSUER_URL`, `MCP_JWKS_URL` and `MCP_SUBJECT_USERS` are gone; remove them from
+`.env` if present. Run migrations (`alembic upgrade head`) before enabling.
 
-The SDK publishes protected-resource metadata at
-`/.well-known/oauth-protected-resource/api/mcp` and issues `WWW-Authenticate`
-challenges with that URL. Tokens are checked for signature, issuer, audience,
-expiration and identity mapping on every HTTP request; every tool rechecks the
-active local user and its required scope. Browser cookies and Telegram device
-bearers are not accepted at the MCP endpoint. SDK Host/Origin checks protect
-against DNS rebinding. URLs must use HTTPS except for loopback development.
+## Deploy (manual, owner-approved)
 
-Dedicated workout/meal records never appear in general note/memory searches.
-Calendar commitments and notes may themselves contain user-entered health text;
-calendar planning tools show event titles/times as ordinary commitments. Keep
-sensitive details in dedicated fitness records if they must require fitness scopes.
-Stored text is marked as untrusted data. Prompt injection cannot grant identity,
-scopes or approval. Tool failures use safe error codes, not backend exceptions;
-MCP logs no input arguments, tokens or personal content. Provider embeddings retain
-the existing AI-settings privacy behavior; use local embeddings to keep index text
-inside your network.
-
-## Development
-
-From the repository root:
-
-```bash
-uv sync --directory apps/api --locked
-npm run dev:api
-```
-
-Configure the MCP environment before starting. For local Inspector testing you can
-use `MCP_RESOURCE_URL=http://localhost:8000/api/mcp` while keeping the issuer/JWKS
-on HTTPS. Configure that exact audience in your provider as well. Development
-needs the existing database running and its migrations applied as usual.
-
-The MCP server shares the API process and lifespan; no second server command is
-necessary. Without `MCP_ENABLED=true`, the existing application is unchanged and
-`/api/mcp` is unavailable.
-
-## Production configuration (manual, opt-in)
-
-`compose.mcp.yaml` adds only the MCP environment variables to the existing API
-service. It introduces no host-bound ports, public ingress or tunnel credentials.
-The base `compose.yaml`, nginx, Traefik VPN allowlist and database services are
-unchanged. The operator must review and apply the override manually:
+nginx forwards only the OAuth paths above to the API; everything else is unchanged.
+`compose.mcp.yaml` adds the MCP settings to `api` and an `mcp-tunnel` service. The
+tunnel client uses host networking so it reaches `https://APP_HOST` from the VPN
+address Traefik allows; it opens no ports (its health check listens on
+`127.0.0.1:18080`) and only dials out to `api.openai.com:443`.
 
 ```bash
 docker compose -f compose.yaml -f compose.mcp.yaml config --quiet
-docker compose -f compose.yaml -f compose.mcp.yaml up -d --build api
+docker compose -f compose.yaml -f compose.mcp.yaml up -d --build api web mcp-tunnel
+docker compose -f compose.yaml -f compose.mcp.yaml logs -f mcp-tunnel
 ```
 
-Use both Compose files for subsequent API rebuilds; the current updater script
-uses only the base file and therefore does not preserve this opt-in configuration.
-Do not use the updater for MCP-enabled API updates without supplying the override
-through your operator workflow. No production secrets belong in version control.
+Use both files for every later rebuild; the updater script only uses `compose.yaml`.
 
-## Secure MCP Tunnel: private connection
+## Create the tunnel and connect ChatGPT
 
-The [official tunnel guide](https://developers.openai.com/api/docs/guides/secure-mcp-tunnels)
-confirms private ChatGPT connections are supported without inbound public ports.
-The authorization server still needs to be reachable for browser OAuth;
-tunneling the MCP resource does not automatically tunnel the identity provider.
+1. In [Platform tunnel settings](https://platform.openai.com/settings/organization/tunnels),
+   create a tunnel, associate it with your ChatGPT workspace (personal accounts use their
+   personal Platform organization), and create a runtime key with Tunnels Read + Use.
+2. Put the tunnel id, key and pinned client version in `.env` and deploy as above.
+3. In ChatGPT open Plugins → **+** → **Add custom MCP server**. Name it Second Brain,
+   choose **Tunnel** and select the tunnel. For authentication choose OAuth with
+   dynamic client registration (no client id or secret needed).
+4. ChatGPT opens your browser on `https://APP_HOST/authorize`; you must be on the VPN.
+   Sign in, keep the permissions you want, and press **Allow**.
+5. Test a read ("What is on my calendar tomorrow?") and a write ("Remember that I
+   study in the morning"), approve the proposal in the Assistant, then ask ChatGPT to
+   check its status.
 
-1. Open [Platform tunnel settings](https://platform.openai.com/settings/organization/tunnels).
-   Create a tunnel, associate your Platform organization and target ChatGPT
-   workspace, and grant the operator Tunnels Read + Use (Manage to create/edit).
-2. Obtain `tunnel-client` from the download link in Platform settings or the
-   [official latest release](https://github.com/openai/tunnel-client/releases/latest).
-3. Run it inside the VPN/private network that can reach the API, preferably as a
-   sidecar on the existing internal Docker network. Inside that network the MCP
-   address is `http://secondbrain-api:8000/api/mcp`. A host process does not have
-   access to Docker-only DNS/ports; join the network or use your private VPN
-   hostname. If using nginx, the metadata path needs an explicit private proxy
-   route (nginx's default SPA fallback does not serve it). Direct API access from
-   the private tunnel process avoids that nginx change.
-4. Use the client's `help quickstart` and HTTP profile options:
+**Not yet verified live:** OpenAI documents that the tunnel forwards OAuth discovery
+but does not say outright that `/register` and `/token` travel through it. The
+override enables `--forward-request-id=mcp,oauth` for that. If linking fails after
+Allow, check `mcp-tunnel` logs and `tunnel-client doctor`, and confirm Traefik sees
+the tunnel's requests coming from the VPN subnet.
 
-```bash
-# Supply CONTROL_PLANE_API_KEY through your secret manager, not this document.
-tunnel-client help quickstart
-tunnel-client init --profile second-brain --tunnel-id YOUR_TUNNEL_ID \
-  --mcp-server-url http://secondbrain-api:8000/api/mcp
-tunnel-client doctor --profile second-brain --explain
-tunnel-client run --profile second-brain
-```
+## Automated validation
 
-The client needs outbound HTTPS to `api.openai.com:443` and local connectivity to
-the API. Keep the polling process alive. Its admin UI should remain loopback-only.
-Control-plane credentials belong only to the tunnel process; they are unrelated
-to the user's OAuth access token. Review the generated profile against the current
-client help and ensure per-request OAuth Authorization headers are forwarded.
-No tunnel binary, service or credentials were installed by this change.
-
-## Connect in ChatGPT
-
-Following the [official connection guide](https://developers.openai.com/plugins/deploy/connect-chatgpt):
-
-1. Go to ChatGPT Plugins, select the plus button, then **Add custom MCP server**.
-2. Name it **Second Brain** and describe it as your private planning and memory assistant.
-3. Under Connection choose **Tunnel**, then select or paste your `tunnel_id`.
-4. Configure OAuth using your provider's supported linking/registration flow.
-   Request `brain:read`; add `brain:write` for proposals and the two fitness scopes
-   only if you want dedicated health tools. Review consent, then create the plugin.
-5. Authenticate at the provider as the explicitly mapped local account identity.
-6. Test a read ("What do I have planned for tomorrow?") and a write proposal
-   ("Remember that I study in the morning"). Approve the proposal in Second Brain.
-7. Check `get_action_status` and the corresponding record in the normal application.
-
-Account/workspace policies may restrict custom MCP or tunnels. A tunnel-backed
-private plugin is for supported private/developer connections, not public plugin
-submission. Public distribution requires a stable public HTTPS MCP endpoint under
-[OpenAI's server requirements](https://developers.openai.com/plugins/build/mcp-server).
-This implementation does not open such an endpoint. If you later request public
-distribution, review a narrowly scoped MCP-only gateway with OAuth and OpenAI client
-mTLS separately; never publish the entire internal API.
-
-## Inspector and automated validation
-
-Start the existing API with MCP enabled and obtain a short-lived OAuth token from
-the configured provider. Run the [official Inspector](https://github.com/modelcontextprotocol/inspector):
-
-```bash
-npx @modelcontextprotocol/inspector@latest
-```
-
-Select **Streamable HTTP**, enter `http://localhost:8000/api/mcp`, and configure its
-Authorization header with the short-lived bearer token. Check initialization,
-tool listing, schemas, annotations, a filtered memory search, a proposal, local
-approval, and status retrieval. Never paste credentials into versioned files or
-screenshots. Do not reuse an application cookie/device grant as the OAuth token.
-
-Automated HTTP transport tests use the real SDK, signed JWTs with test-only keys,
-and an isolated SQLite database. They cover initialization/discovery, token and
-scope failures, memory search/CRUD, tasks, shopping, planning conflicts, workout
-logging, approval/rejection, replay, ownership, malformed input and safe backend
-errors. Existing application regression checks are run with:
-
-```bash
-npm run check
-```
-
-Validation on 2026-10-08: `npm run check` passed (175 frontend tests, 200 API
-tests, including 49 MCP tests). The official MCP SDK client and MCP Inspector CLI
-initialized, discovered 29 tools and called the local server. Inspector also
-created an approval proposal on a disposable loopback fixture with synthetic data
-and test-only signing keys. The optional Compose override validated with
-`.env.example`.
-
-These tests do not establish a live ChatGPT, OAuth-provider, PostgreSQL concurrency
-or VPS connection. Complete the Inspector/provider/tunnel/ChatGPT checks above in
-your configured environment before treating the connection as verified.
+`tests/test_mcp_oauth.py` drives the real SDK routes the way ChatGPT does: discovery,
+registration, `/authorize`, consent, PKCE code exchange, single-use codes, refresh
+rotation, narrowed permissions, denial and disconnect. `tests/test_mcp.py` uses real
+tokens from the same provider for every tool. Run everything with `npm run check`.
 
 ## Limitations and troubleshooting
 
@@ -280,13 +209,12 @@ your configured environment before treating the connection as verified.
   from date-range results. Lists and note text are bounded and indicate truncation.
 - Workout plans are existing planned sessions; there is no independent program model.
   Session updates share the existing behavior and do not reschedule linked calendar events.
-- `401`: check bearer token, JWT issuer/audience/expiry, subject mapping and JWKS access.
-- `insufficient_scope`: update provider consent/token scopes; discovery itself requires
-  a valid token but does not require all optional scopes.
+- `401`: the token expired, was rotated or the app was disconnected; reconnect from ChatGPT.
+- `insufficient_scope`: the permission was switched off at consent; reconnect and allow it.
 - `421`/Origin errors: allow the exact private request Host/Origin; do not disable Host protection.
 - `not_found`: check the ID and ownership; foreign records intentionally look missing.
 - `conflict` on approval: review units, calendar recurrence and activity overlaps.
-- `backend_unavailable`: verify API/database/issuer health without enabling raw request logging.
+- `backend_unavailable`: verify API and database health without enabling raw request logging.
 - No tools/tunnel unavailable: keep `tunnel-client` running, run `doctor`, check the
   workspace association and Tunnels Use role, and confirm protected-resource discovery
   is reaching FastAPI rather than nginx's SPA fallback.

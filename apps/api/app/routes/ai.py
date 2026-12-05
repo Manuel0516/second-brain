@@ -743,6 +743,9 @@ async def confirm(
         from app.modules.mcp.domain import execute_approved
 
         before = None
+        # Route handlers reused by MCP commit themselves; marking first makes that commit
+        # record the change and the approval together, so a later failure cannot replay it.
+        action.status = "executed"
         result = await execute_approved(action.tool, args, session, user.id)
     else:
         before = await tools.preimage(action.tool, args, session, user.id)

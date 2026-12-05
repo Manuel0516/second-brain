@@ -995,3 +995,42 @@ class WardrobeOutfitGarment(Base):
     garment_id: Mapped[str] = mapped_column(
         UUID(as_uuid=False), ForeignKey("wardrobe_garments.id"), primary_key=True
     )
+
+
+class MCPOAuthClient(Base):
+    """An OAuth client (e.g. ChatGPT) registered through dynamic client registration."""
+
+    __tablename__ = "mcp_oauth_clients"
+
+    client_id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    info: Mapped[dict[str, object]] = mapped_column(JSON, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=lambda: datetime.now(UTC), nullable=False
+    )
+
+
+class MCPOAuthToken(Base):
+    """A pending consent request, authorization code, access token or refresh token.
+
+    Only a SHA-256 hash of each secret is stored.
+    """
+
+    __tablename__ = "mcp_oauth_tokens"
+
+    id: Mapped[str] = mapped_column(
+        UUID(as_uuid=False), primary_key=True, default=lambda: str(uuid4())
+    )
+    token_hash: Mapped[str] = mapped_column(String(64), unique=True, nullable=False)
+    kind: Mapped[str] = mapped_column(String(16), nullable=False)
+    client_id: Mapped[str] = mapped_column(
+        String(64), ForeignKey("mcp_oauth_clients.client_id", ondelete="CASCADE"), nullable=False
+    )
+    user_id: Mapped[str | None] = mapped_column(
+        UUID(as_uuid=False), ForeignKey("users.id", ondelete="CASCADE"), nullable=True, index=True
+    )
+    scopes: Mapped[list[str]] = mapped_column(JSON, nullable=False, default=list)
+    data: Mapped[dict[str, object]] = mapped_column(JSON, nullable=False, default=dict)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=lambda: datetime.now(UTC), nullable=False
+    )

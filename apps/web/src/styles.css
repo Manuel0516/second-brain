@@ -588,6 +588,25 @@ button:not(.calendar-event):active {
   border-radius: var(--r-md);
   background: var(--bg-base);
 }
+/* Standalone consent card (/connect): the settings card raised as a page. */
+.connect-card {
+  width: 100%;
+  max-width: 440px;
+  padding: 20px;
+  border-color: var(--border-strong);
+  border-radius: var(--r-lg);
+  background: var(--bg-elevated);
+  box-shadow: var(--shadow-md);
+  animation: springUp 0.5s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+.connect-card .btn {
+  min-height: 44px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .connect-card {
+    animation: none;
+  }
+}
 .settings-card-head h2 {
   margin: 0;
   color: var(--text-primary);

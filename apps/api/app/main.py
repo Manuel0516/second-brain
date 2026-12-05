@@ -20,6 +20,7 @@ from app.routes import (
     ai,
     auth,
     calendar,
+    connect,
     databases,
     device,
     files,
@@ -105,6 +106,7 @@ app.include_router(wardrobe.router)
 app.include_router(wardrobe_ai.router)
 app.include_router(admin.router)
 app.include_router(integrations.router)
+app.include_router(connect.router)
 
 
 # ── Malformed-id guard ────────────────────────────────────────────────

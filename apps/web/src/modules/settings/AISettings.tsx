@@ -5,6 +5,7 @@ import { IconButton } from '../../components/IconButton'
 import { SettingsCard } from '../../components/SettingsCard'
 import { ToggleRow } from '../../components/ToggleRow'
 import { CloseIcon } from '../../components/CloseIcon'
+import { ConnectedApps } from './ConnectedApps'
 
 type Config = {
   provider: 'openrouter' | 'local'
@@ -283,6 +284,8 @@ export function AISettings() {
           {loadError}
         </p>
       )}
+
+      <ConnectedApps />
 
       <SettingsCard
         title="Export & import knowledge"

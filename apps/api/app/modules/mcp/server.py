@@ -2,7 +2,7 @@
 
 import logging
 from collections.abc import Awaitable, Callable
-from datetime import date
+from datetime import date, datetime, timedelta
 from functools import wraps
 from typing import Any, Literal, cast
 from urllib.parse import urlparse
@@ -19,15 +19,16 @@ from starlette.routing import Route
 
 from app.config import Settings
 from app.database import async_session_factory
-from app.models import AIAction, Exercise, Page, SetEntry, User
+from app.models import AIAction, Exercise, Link, Page, SetEntry, User
 from app.modules.ai import search
 from app.modules.mcp import domain as d
 from app.modules.mcp import schemas as s
-from app.modules.mcp.auth import SCOPES, OAuthVerifier
-from app.routes import fitness
+from app.modules.mcp.auth import SCOPES, Provider
+from app.routes import calendar, databases, fitness, food, notes, wardrobe
+from app.routes import calendar as calendar_routes
 from mcp.server.auth.middleware.auth_context import get_access_token
 from mcp.server.auth.routes import build_resource_metadata_url
-from mcp.server.auth.settings import AuthSettings
+from mcp.server.auth.settings import AuthSettings, ClientRegistrationOptions, RevocationOptions
 from mcp.server.fastmcp import FastMCP
 from mcp.server.transport_security import TransportSecuritySettings
 from mcp.types import CallToolResult, TextContent, ToolAnnotations
@@ -39,19 +40,13 @@ JSON = dict[str, Any]
 def create_server(
     settings: Settings, sessions: async_sessionmaker[AsyncSession] = async_session_factory
 ) -> FastMCP:
-    if not settings.mcp_issuer_url or not settings.mcp_jwks_url or not settings.mcp_subject_users:
-        raise ValueError("MCP requires an OAuth issuer, JWKS URL and explicit subject mapping")
-    for user_id in settings.mcp_subject_users.values():
-        UUID(user_id)
     resource = urlparse(settings.mcp_resource_url)
     if resource.path != "/api/mcp" or resource.query or resource.fragment:
         raise ValueError("MCP resource URL must end in /api/mcp without query or fragment")
-    urls = [settings.mcp_resource_url, settings.mcp_issuer_url, settings.mcp_jwks_url]
-    if any(
-        urlparse(url).scheme != "https" and urlparse(url).hostname not in {"localhost", "127.0.0.1"}
-        for url in urls
-    ):
+    if resource.scheme != "https" and resource.hostname not in {"localhost", "127.0.0.1"}:
         raise ValueError("MCP URLs must use HTTPS except for loopback development")
+    # The app is its own authorization server, on the same origin as the MCP endpoint.
+    origin = f"{resource.scheme}://{resource.netloc}"
     server = FastMCP(
         "Second Brain",
         instructions="Retrieve focused personal data using relevant tools. "
@@ -62,19 +57,22 @@ def create_server(
         stateless_http=True,
         json_response=True,
         max_request_body_size=262_144,
-        token_verifier=OAuthVerifier(settings),
+        auth_server_provider=Provider(sessions, f"{settings.frontend_url.rstrip('/')}/connect"),
         auth=AuthSettings(
-            issuer_url=AnyHttpUrl(settings.mcp_issuer_url),
+            issuer_url=AnyHttpUrl(origin),
             resource_server_url=AnyHttpUrl(settings.mcp_resource_url),
-            validate_token_resource=True,
+            client_registration_options=ClientRegistrationOptions(
+                enabled=True, valid_scopes=SCOPES, default_scopes=SCOPES
+            ),
+            revocation_options=RevocationOptions(enabled=True),
+            # This server only issues tokens for itself; clients behind the ChatGPT tunnel
+            # may name the resource differently, so the audience is not re-checked.
+            validate_token_resource=False,
         ),
         transport_security=TransportSecuritySettings(
             enable_dns_rebinding_protection=True,
             allowed_hosts=settings.mcp_allowed_hosts,
-            allowed_origins=[
-                f"{urlparse(settings.mcp_resource_url).scheme}://"
-                f"{urlparse(settings.mcp_resource_url).netloc}"
-            ],
+            allowed_origins=[origin],
         ),
     )
 
@@ -157,6 +155,10 @@ def create_server(
             return {"ok": False, "error": "operation_failed"}
 
     async def propose(name: str, payload: s.Input, scope: str = "brain:write") -> JSON:
+        args = payload.model_dump(mode="json", exclude_unset=True)
+        token = get_access_token()
+        if d.is_health(name, args) and (token is None or "fitness:write" not in token.scopes):
+            return {"ok": False, "error": "insufficient_scope", "required_scope": "fitness:write"}
         return await run(
             scope,
             lambda db, user: d.proposals(
@@ -264,8 +266,6 @@ def create_server(
     @tool("get_weekly_overview")
     async def get_weekly_overview(start_date: date) -> JSON:
         """Read seven Stockholm days of commitments, deadlines and plans starting on start_date."""
-        from datetime import timedelta
-
         return await run(
             "brain:read",
             lambda db, user: d.daily(
@@ -492,6 +492,468 @@ def create_server(
         """Propose saving a note as a Page; existing Pages are never overwritten by this tool."""
         return await propose("create_note", s.NoteCreate(title=title, content=content))
 
+    def span(date_range: s.DateRange) -> tuple[datetime, datetime]:
+        _, end = d.day_bounds(date_range.end)
+        return d.day_bounds(date_range.start)[0], end - timedelta(microseconds=1)
+
+    def page(rows: list[Any], limit: int, key: str) -> JSON:
+        return {key: [d.dumped(row) for row in rows[:limit]], "truncated": len(rows) > limit}
+
+    # Calendar
+    @tool("list_calendars")
+    async def list_calendars() -> JSON:
+        """List calendars you own or that are shared with you, with IDs and your role."""
+
+        async def read(db: AsyncSession, user: User) -> list[JSON]:
+            return [d.dumped(row) for row in await calendar.get_calendars(user, db)]
+
+        return await run("brain:read", read)
+
+    @tool("get_calendar_events")
+    async def get_calendar_events(date_range: s.DateRange, limit: s.Limit = 100) -> JSON:
+        """Read full calendar events (recurrences expanded) in an inclusive Stockholm range."""
+
+        async def read(db: AsyncSession, user: User) -> JSON:
+            rows = await calendar.get_events(*span(date_range), None, user, db)
+            return page(rows, limit, "events")
+
+        return await run("brain:read", read)
+
+    @tool("create_calendar_event", "brain:write", write=True)
+    async def create_calendar_event(event: s.EventCreate) -> JSON:
+        """Propose a calendar event; get calendar_id from list_calendars, use explicit offsets.
+        workout_type or meal_type also plans a linked workout or meal (needs fitness:write)."""
+        return await propose("create_calendar_event", event)
+
+    @tool("update_calendar_event", "brain:write", write=True)
+    async def update_calendar_event(
+        id: UUID,
+        changes: s.EventChanges,
+        scope: Literal["all", "this"] = "all",
+        occurrence_start: AwareDatetime | None = None,
+    ) -> JSON:
+        """Propose editing an event. For one occurrence of a series use scope=this with
+        occurrence_start set to that occurrence's start_at."""
+        return await propose(
+            "update_calendar_event",
+            s.EventUpdate(id=id, changes=changes, scope=scope, occurrence_start=occurrence_start),
+        )
+
+    @tool("delete_calendar_event", "brain:write", write=True, destructive=True)
+    async def delete_calendar_event(
+        id: UUID,
+        scope: Literal["all", "this", "following"] = "all",
+        occurrence_start: AwareDatetime | None = None,
+    ) -> JSON:
+        """Propose permanently deleting an event, one occurrence, or this-and-following."""
+        return await propose(
+            "delete_calendar_event",
+            s.EventDelete(id=id, scope=scope, occurrence_start=occurrence_start),
+        )
+
+    # Food (health data, so it shares the fitness scopes)
+    @tool("get_meal_logs", "fitness:read")
+    async def get_meal_logs(date_range: s.DateRange, limit: s.Limit = 50) -> JSON:
+        """Read planned and logged meals with nutrition, newest first."""
+
+        async def read(db: AsyncSession, user: User) -> JSON:
+            return page(await food.list_meal_logs(*span(date_range), user, db), limit, "meals")
+
+        return await run("fitness:read", read)
+
+    @tool("get_food_summary", "fitness:read")
+    async def get_food_summary(date_range: s.DateRange) -> JSON:
+        """Read per-day calories, macros, water, vegetables and fruit for a date range."""
+
+        async def read(db: AsyncSession, user: User) -> JSON:
+            summary = await food.food_summary(*span(date_range), user, db)
+            return {
+                "days": [day.model_dump(mode="json", exclude={"meals"}) for day in summary.days]
+            }
+
+        return await run("fitness:read", read)
+
+    @tool("log_meal", "fitness:write", write=True)
+    async def log_meal(meal: s.MealCreate) -> JSON:
+        """Propose logging or planning a meal; describe what was eaten in notes."""
+        return await propose("log_meal", meal, "fitness:write")
+
+    @tool("update_meal_log", "fitness:write", write=True)
+    async def update_meal_log(id: UUID, changes: s.MealChanges) -> JSON:
+        """Propose editing a meal's time, type, status, notes or nutrition values."""
+        return await propose(
+            "update_meal_log", s.MealUpdate(id=id, changes=changes), "fitness:write"
+        )
+
+    @tool("delete_meal_log", "fitness:write", write=True, destructive=True)
+    async def delete_meal_log(id: UUID) -> JSON:
+        """Propose permanently deleting a meal log and its photos."""
+        return await propose("delete_meal_log", s.Identifier(id=id), "fitness:write")
+
+    @tool("set_daily_food_extras", "fitness:write", write=True)
+    async def set_daily_food_extras(extras: s.FoodExtras) -> JSON:
+        """Propose setting a day's extra water, vegetable and fruit units (replaces values)."""
+        return await propose("set_daily_food_extras", extras, "fitness:write")
+
+    # Wardrobe
+    @tool("list_garments")
+    async def list_garments(include_archived: bool = False, limit: s.Limit = 100) -> JSON:
+        """List wardrobe garments with IDs, category, brand, size and color."""
+
+        async def read(db: AsyncSession, user: User) -> JSON:
+            rows = [
+                wardrobe.GarmentResponse.model_validate(row)
+                for row in await wardrobe.garments(user, db)
+                if include_archived or not row.archived
+            ]
+            return page(rows, limit, "garments")
+
+        return await run("brain:read", read)
+
+    @tool("list_outfits")
+    async def list_outfits(limit: s.Limit = 100) -> JSON:
+        """List saved outfits with their garment IDs."""
+
+        async def read(db: AsyncSession, user: User) -> JSON:
+            return page(await wardrobe.outfits(user, db), limit, "outfits")
+
+        return await run("brain:read", read)
+
+    @tool("get_outfit_schedule")
+    async def get_outfit_schedule(limit: s.Limit = 50) -> JSON:
+        """Read outfits scheduled on calendar days, newest first; event_id unschedules."""
+
+        async def read(db: AsyncSession, user: User) -> JSON:
+            return page(await wardrobe.schedule(user, db), limit, "schedule")
+
+        return await run("brain:read", read)
+
+    @tool("create_garment", "brain:write", write=True)
+    async def create_garment(garment: s.GarmentCreate) -> JSON:
+        """Propose adding a garment (photos must be added in the app)."""
+        return await propose("create_garment", garment)
+
+    @tool("update_garment", "brain:write", write=True)
+    async def update_garment(id: UUID, changes: s.GarmentChanges) -> JSON:
+        """Propose editing a garment; set archived=true instead of deleting worn-out items."""
+        return await propose("update_garment", s.GarmentUpdate(id=id, changes=changes))
+
+    @tool("delete_garment", "brain:write", write=True, destructive=True)
+    async def delete_garment(id: UUID) -> JSON:
+        """Propose permanently deleting a garment that is in no saved outfit."""
+        return await propose("delete_garment", s.Identifier(id=id))
+
+    @tool("create_outfit", "brain:write", write=True)
+    async def create_outfit(outfit: s.OutfitCreate) -> JSON:
+        """Propose saving an outfit from garment IDs returned by list_garments."""
+        return await propose("create_outfit", outfit)
+
+    @tool("update_outfit", "brain:write", write=True)
+    async def update_outfit(id: UUID, changes: s.OutfitChanges) -> JSON:
+        """Propose renaming an outfit or replacing its garments."""
+        return await propose("update_outfit", s.OutfitUpdate(id=id, changes=changes))
+
+    @tool("delete_outfit", "brain:write", write=True, destructive=True)
+    async def delete_outfit(id: UUID) -> JSON:
+        """Propose permanently deleting an outfit; its calendar events stay."""
+        return await propose("delete_outfit", s.Identifier(id=id))
+
+    @tool("schedule_outfit", "brain:write", write=True)
+    async def schedule_outfit(schedule: s.OutfitSchedule) -> JSON:
+        """Propose wearing an outfit on a date as an all-day event in one of your own calendars."""
+        return await propose("schedule_outfit", schedule)
+
+    @tool("unschedule_outfit", "brain:write", write=True)
+    async def unschedule_outfit(event_id: UUID) -> JSON:
+        """Propose removing an outfit from a scheduled day (the calendar event stays)."""
+        return await propose("unschedule_outfit", s.Identifier(id=event_id))
+
+    def has_scope(scope: str) -> bool:
+        token = get_access_token()
+        return token is not None and scope in token.scopes
+
+    # Notes, links and databases
+    @tool("update_note", "brain:write", write=True)
+    async def update_note(id: UUID, changes: s.NoteChanges) -> JSON:
+        """Propose renaming a note, changing its icon or database-record properties, or moving
+        it under another page (parent_page_id; null moves it to the top level)."""
+        return await propose("update_note", s.NoteUpdate(id=id, changes=changes))
+
+    @tool("append_to_note", "brain:write", write=True)
+    async def append_to_note(
+        id: UUID, content: s.Text, position: Literal["start", "end"] = "end"
+    ) -> JSON:
+        """Propose adding plain-text paragraphs to the start or end of a note."""
+        return await propose(
+            "append_to_note", s.NoteAppend(id=id, content=content, position=position)
+        )
+
+    @tool("replace_note_content", "brain:write", write=True, destructive=True)
+    async def replace_note_content(id: UUID, content: s.Text) -> JSON:
+        """Propose replacing a note's whole body with plain text (formatting is lost).
+        Prefer append_to_note when adding information."""
+        return await propose("replace_note_content", s.NoteText(id=id, content=content))
+
+    @tool("trash_note", "brain:write", write=True, destructive=True)
+    async def trash_note(id: UUID) -> JSON:
+        """Propose moving a note and its sub-pages to the trash (restorable)."""
+        return await propose("trash_note", s.Identifier(id=id))
+
+    @tool("list_trashed_notes")
+    async def list_trashed_notes(limit: s.Limit = 50) -> JSON:
+        """List notes in the trash with IDs for restore_note."""
+
+        async def read(db: AsyncSession, user: User) -> JSON:
+            rows = [
+                {"id": row.id, "title": row.title, "type": row.type}
+                for row in await notes.list_trash(user, db)
+            ]
+            return {"notes": rows[:limit], "truncated": len(rows) > limit}
+
+        return await run("brain:read", read)
+
+    @tool("restore_note", "brain:write", write=True)
+    async def restore_note(id: UUID) -> JSON:
+        """Propose restoring a trashed note and its sub-pages."""
+        return await propose("restore_note", s.Identifier(id=id))
+
+    @tool("get_links")
+    async def get_links(node_type: notes.NodeType, id: UUID, limit: s.Limit = 100) -> JSON:
+        """Read links from and to a note, event, outfit, meal or workout, with link IDs.
+        Meal and workout links need fitness:read."""
+
+        async def read(db: AsyncSession, user: User) -> JSON:
+            health = has_scope("fitness:read")
+            if node_type in d.HEALTH_NODES and not health:
+                raise HTTPException(404, "Not found")
+            await notes._require_node(node_type, str(id), user, db)
+            rows = [
+                row
+                for row in await db.scalars(
+                    select(Link).where(
+                        ((Link.source_type == node_type) & (Link.source_id == str(id)))
+                        | ((Link.target_type == node_type) & (Link.target_id == str(id)))
+                    )
+                )
+                if health or not {row.source_type, row.target_type} & d.HEALTH_NODES
+            ]
+            return {
+                "links": [d.out(notes.LinkResponse, row) for row in rows[:limit]],
+                "truncated": len(rows) > limit,
+            }
+
+        return await run("brain:read", read)
+
+    @tool("create_link", "brain:write", write=True)
+    async def create_link(link: notes.LinkCreate) -> JSON:
+        """Propose linking two items (e.g. a note to an event). Meal/workout links need
+        fitness:write."""
+        return await propose("create_link", s.LinkCreate(link=link))
+
+    @tool("delete_link", "brain:write", write=True, destructive=True)
+    async def delete_link(id: UUID) -> JSON:
+        """Propose removing a link by its ID from get_links; the linked items stay."""
+        return await propose("delete_link", s.Identifier(id=id))
+
+    @tool("get_database_schema")
+    async def get_database_schema(id: UUID) -> JSON:
+        """Read a database page's properties and views. Records are child notes whose
+        properties are keyed by property ID."""
+
+        async def read(db: AsyncSession, user: User) -> JSON:
+            return {
+                "properties": [
+                    d.out(databases.PropertyResponse, row)
+                    for row in await databases.list_properties(str(id), user, db)
+                ],
+                "views": [
+                    d.out(databases.ViewResponse, row)
+                    for row in await databases.list_views(str(id), user, db)
+                ],
+            }
+
+        return await run("brain:read", read)
+
+    @tool("create_database_property", "brain:write", write=True)
+    async def create_database_property(id: UUID, property: databases.PropertyCreate) -> JSON:
+        """Propose adding a property (column) to a database page."""
+        return await propose(
+            "create_database_property", s.PropertyCreate(database_id=id, property=property)
+        )
+
+    @tool("update_database_property", "brain:write", write=True)
+    async def update_database_property(id: UUID, changes: databases.PropertyPatch) -> JSON:
+        """Propose renaming a database property or changing its type, options or order."""
+        return await propose("update_database_property", s.PropertyUpdate(id=id, changes=changes))
+
+    @tool("delete_database_property", "brain:write", write=True, destructive=True)
+    async def delete_database_property(id: UUID) -> JSON:
+        """Propose deleting a database property and hiding its values."""
+        return await propose("delete_database_property", s.Identifier(id=id))
+
+    @tool("create_database_view", "brain:write", write=True)
+    async def create_database_view(id: UUID, view: databases.ViewCreate) -> JSON:
+        """Propose adding a table, board, calendar, gallery or list view to a database."""
+        return await propose("create_database_view", s.ViewCreate(database_id=id, view=view))
+
+    @tool("update_database_view", "brain:write", write=True)
+    async def update_database_view(id: UUID, changes: databases.ViewPatch) -> JSON:
+        """Propose renaming a database view or changing its type, filters or order."""
+        return await propose("update_database_view", s.ViewUpdate(id=id, changes=changes))
+
+    @tool("delete_database_view", "brain:write", write=True, destructive=True)
+    async def delete_database_view(id: UUID) -> JSON:
+        """Propose deleting a database view (records are kept)."""
+        return await propose("delete_database_view", s.Identifier(id=id))
+
+    # Fitness management
+    @tool("create_exercise", "fitness:write", write=True)
+    async def create_exercise(exercise: fitness.ExerciseCreate) -> JSON:
+        """Propose adding an exercise to your library."""
+        return await propose(
+            "create_exercise", s.ExerciseCreate(exercise=exercise), "fitness:write"
+        )
+
+    @tool("update_exercise", "fitness:write", write=True)
+    async def update_exercise(id: UUID, changes: fitness.ExercisePatch) -> JSON:
+        """Propose renaming an exercise or changing its category or unit."""
+        return await propose(
+            "update_exercise", s.ExerciseUpdate(id=id, changes=changes), "fitness:write"
+        )
+
+    @tool("delete_exercise", "fitness:write", write=True, destructive=True)
+    async def delete_exercise(id: UUID) -> JSON:
+        """Propose permanently deleting an exercise from your library."""
+        return await propose("delete_exercise", s.Identifier(id=id), "fitness:write")
+
+    @tool("get_fitness_goals", "fitness:read")
+    async def get_fitness_goals() -> JSON:
+        """Read fitness goals with their current progress values."""
+
+        async def read(db: AsyncSession, user: User) -> list[JSON]:
+            return [d.dumped(row) for row in await fitness.list_goals(user, db)]
+
+        return await run("fitness:read", read)
+
+    @tool("create_fitness_goal", "fitness:write", write=True)
+    async def create_fitness_goal(goal: fitness.GoalCreate) -> JSON:
+        """Propose a goal: exercise_max or exercise_reps need exercise_id; body_metric needs
+        metric_key (e.g. weight). target_date needs an explicit offset."""
+        return await propose("create_fitness_goal", s.GoalCreate(goal=goal), "fitness:write")
+
+    @tool("update_fitness_goal", "fitness:write", write=True)
+    async def update_fitness_goal(id: UUID, changes: fitness.GoalPatch) -> JSON:
+        """Propose changing a goal's target, date or order."""
+        return await propose(
+            "update_fitness_goal", s.GoalUpdate(id=id, changes=changes), "fitness:write"
+        )
+
+    @tool("delete_fitness_goal", "fitness:write", write=True, destructive=True)
+    async def delete_fitness_goal(id: UUID) -> JSON:
+        """Propose deleting a fitness goal."""
+        return await propose("delete_fitness_goal", s.Identifier(id=id), "fitness:write")
+
+    @tool("get_body_metrics", "fitness:read")
+    async def get_body_metrics(date_range: s.DateRange, limit: s.Limit = 100) -> JSON:
+        """Read body weight and measurement entries in a date range."""
+
+        async def read(db: AsyncSession, user: User) -> JSON:
+            rows = [
+                fitness.BodyMetricResponse.model_validate(row)
+                for row in await fitness.list_body_metrics(*span(date_range), user, db)
+            ]
+            return page(rows, limit, "metrics")
+
+        return await run("fitness:read", read)
+
+    @tool("log_body_metric", "fitness:write", write=True)
+    async def log_body_metric(metric: fitness.BodyMetricCreate) -> JSON:
+        """Propose logging body weight and/or measurements; date needs an explicit offset."""
+        return await propose("log_body_metric", s.BodyMetricCreate(metric=metric), "fitness:write")
+
+    @tool("update_body_metric", "fitness:write", write=True)
+    async def update_body_metric(id: UUID, changes: fitness.BodyMetricPatch) -> JSON:
+        """Propose correcting a body metric entry."""
+        return await propose(
+            "update_body_metric", s.BodyMetricUpdate(id=id, changes=changes), "fitness:write"
+        )
+
+    @tool("delete_body_metric", "fitness:write", write=True, destructive=True)
+    async def delete_body_metric(id: UUID) -> JSON:
+        """Propose deleting a body metric entry."""
+        return await propose("delete_body_metric", s.Identifier(id=id), "fitness:write")
+
+    @tool("add_workout_set", "fitness:write", write=True)
+    async def add_workout_set(session_id: UUID, set: fitness.SetEntryCreate) -> JSON:
+        """Propose adding one set to an existing workout session."""
+        return await propose(
+            "add_workout_set", s.SetCreate(session_id=session_id, set=set), "fitness:write"
+        )
+
+    @tool("update_workout_set", "fitness:write", write=True)
+    async def update_workout_set(
+        session_id: UUID, id: UUID, changes: fitness.SetEntryPatch
+    ) -> JSON:
+        """Propose correcting one set (reps, weight, distance, time, RPE, feeling, notes)."""
+        return await propose(
+            "update_workout_set",
+            s.SetUpdate(session_id=session_id, id=id, changes=changes),
+            "fitness:write",
+        )
+
+    @tool("delete_workout_set", "fitness:write", write=True, destructive=True)
+    async def delete_workout_set(session_id: UUID, id: UUID) -> JSON:
+        """Propose deleting one set from a workout."""
+        return await propose(
+            "delete_workout_set", s.SetDelete(session_id=session_id, id=id), "fitness:write"
+        )
+
+    @tool("delete_workout_session", "fitness:write", write=True, destructive=True)
+    async def delete_workout_session(id: UUID) -> JSON:
+        """Propose deleting a workout with all its sets and its linked calendar event."""
+        return await propose("delete_workout_session", s.Identifier(id=id), "fitness:write")
+
+    # Calendar setup and sharing
+    @tool("create_calendar", "brain:write", write=True)
+    async def create_calendar(calendar: calendar_routes.CalendarWrite) -> JSON:
+        """Propose a new local calendar; color is a hex value like #4f46e5."""
+        return await propose("create_calendar", s.CalendarCreate(calendar=calendar))
+
+    @tool("update_calendar", "brain:write", write=True)
+    async def update_calendar(id: UUID, changes: calendar_routes.CalendarPatch) -> JSON:
+        """Propose renaming, recoloring, showing or hiding a calendar you own."""
+        return await propose("update_calendar", s.CalendarUpdate(id=id, changes=changes))
+
+    @tool("delete_calendar", "brain:write", write=True, destructive=True)
+    async def delete_calendar(id: UUID) -> JSON:
+        """Propose permanently deleting a local calendar and all of its events."""
+        return await propose("delete_calendar", s.Identifier(id=id))
+
+    @tool("share_calendar", "brain:write", write=True)
+    async def share_calendar(calendar_id: UUID, share: calendar_routes.ShareWrite) -> JSON:
+        """Propose sharing a calendar you own with another Second Brain user by email."""
+        return await propose(
+            "share_calendar", s.CalendarShare(calendar_id=calendar_id, share=share)
+        )
+
+    @tool("update_calendar_share", "brain:write", write=True)
+    async def update_calendar_share(
+        calendar_id: UUID, recipient_id: UUID, role: Literal["viewer", "editor"]
+    ) -> JSON:
+        """Propose changing a collaborator's role (user_id from list_calendars collaborators)."""
+        return await propose(
+            "update_calendar_share",
+            s.CalendarShareUpdate(calendar_id=calendar_id, recipient_id=recipient_id, role=role),
+        )
+
+    @tool("unshare_calendar", "brain:write", write=True, destructive=True)
+    async def unshare_calendar(calendar_id: UUID, recipient_id: UUID) -> JSON:
+        """Propose removing a collaborator's access to a calendar."""
+        return await propose(
+            "unshare_calendar",
+            s.CalendarUnshare(calendar_id=calendar_id, recipient_id=recipient_id),
+        )
+
     @tool("get_action_status")
     async def get_action_status(id: UUID) -> JSON:
         """Check whether a proposed write was approved, applied, or rejected in Second Brain."""
@@ -505,9 +967,10 @@ def create_server(
             if row is None:
                 raise HTTPException(404, "Action not found")
             current_token = get_access_token()
-            if "workout" in row.tool and (
-                not current_token or "fitness:read" not in current_token.scopes
-            ):
+            args = row.preview.get("args", {})
+            if d.is_health(
+                row.tool.removeprefix("mcp_"), args if isinstance(args, dict) else {}
+            ) and (not current_token or "fitness:read" not in current_token.scopes):
                 raise HTTPException(404, "Action not found")
             return {"id": row.id, "status": row.status, "resource_id": row.entity_id}
 

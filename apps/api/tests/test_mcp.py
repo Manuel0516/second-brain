@@ -1,14 +1,11 @@
 """Exercise the real MCP HTTP transport and application approval boundary."""
 
-from collections.abc import AsyncIterator
-from datetime import UTC, datetime, timedelta
-from types import SimpleNamespace
+from collections.abc import AsyncIterator, Awaitable, Callable
+from datetime import UTC, datetime
 from typing import Any
 from uuid import uuid4
 
-import jwt
 import pytest
-from cryptography.hazmat.primitives.asymmetric import rsa
 from httpx import ASGITransport, AsyncClient
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
@@ -19,20 +16,18 @@ from app.models import (
     Calendar,
     CalendarEvent,
     Exercise,
+    MCPOAuthClient,
+    MealLog,
     Page,
     User,
+    WardrobeGarment,
     WorkoutSession,
 )
-from app.modules.mcp.auth import SCOPES
+from app.modules.mcp.auth import SCOPES, issue
 from app.modules.mcp.server import create_server, transport
 from app.security import generate_jwt
 
 JSON = dict[str, Any]
-
-
-@pytest.fixture(scope="session")
-def signing_key() -> rsa.RSAPrivateKey:
-    return rsa.generate_private_key(public_exponent=65537, key_size=2048)
 
 
 @pytest.fixture
@@ -49,26 +44,31 @@ async def other_user(test_db_session: AsyncSession) -> User:
     return user
 
 
+Bearer = Callable[..., Awaitable[str]]
+
+
+@pytest.fixture
+def bearer(test_engine: AsyncEngine, test_user: User) -> Bearer:
+    """Issue a real access token from the built-in provider, as ChatGPT would hold."""
+
+    async def grant(scope: str = " ".join(SCOPES), expired: bool = False) -> str:
+        async with async_sessionmaker(test_engine, expire_on_commit=False)() as db:
+            if await db.get(MCPOAuthClient, "test-client") is None:
+                db.add(MCPOAuthClient(client_id="test-client", info={"client_id": "test-client"}))
+            secret, row = await issue(db, "access", "test-client", test_user.id, scope.split())
+            if expired:
+                row.expires_at = datetime(2020, 1, 1, tzinfo=UTC)
+            await db.commit()
+        return secret
+
+    return grant
+
+
 @pytest.fixture
 async def mcp_client(
-    test_engine: AsyncEngine,
-    test_user: User,
-    other_user: User,
-    signing_key: rsa.RSAPrivateKey,
-    monkeypatch: pytest.MonkeyPatch,
+    test_engine: AsyncEngine, other_user: User, bearer: Bearer
 ) -> AsyncIterator[AsyncClient]:
-    config = Settings(
-        mcp_issuer_url="https://auth.example.com",
-        mcp_jwks_url="https://auth.example.com/jwks",
-        mcp_resource_url="http://localhost:8000/api/mcp",
-        mcp_subject_users={"owner": test_user.id, "other": other_user.id},
-        _env_file=None,
-    )
-    monkeypatch.setattr(
-        jwt.PyJWKClient,
-        "get_signing_key_from_jwt",
-        lambda self, token: SimpleNamespace(key=signing_key.public_key()),
-    )
+    config = Settings(mcp_resource_url="http://localhost:8000/api/mcp", _env_file=None)
     server = create_server(config, async_sessionmaker(test_engine, expire_on_commit=False))
     http_app = transport(server)
     async with server.session_manager.run():
@@ -76,21 +76,8 @@ async def mcp_client(
             transport=ASGITransport(app=http_app), base_url="http://localhost:8000"
         ) as client:
             client.headers.update({"Accept": "application/json, text/event-stream"})
-            client.headers["Authorization"] = "Bearer " + token(signing_key)
+            client.headers["Authorization"] = "Bearer " + await bearer()
             yield client
-
-
-def token(key: rsa.RSAPrivateKey, **changes: Any) -> str:
-    claims: JSON = {
-        "sub": "owner",
-        "iss": "https://auth.example.com",
-        "aud": "http://localhost:8000/api/mcp",
-        "scope": " ".join(SCOPES),
-        "iat": datetime.now(UTC),
-        "exp": datetime.now(UTC) + timedelta(minutes=5),
-    }
-    claims.update(changes)
-    return jwt.encode(claims, key, algorithm="RS256")
 
 
 async def rpc(client: AsyncClient, method: str, params: JSON | None = None) -> JSON:
@@ -135,7 +122,7 @@ async def test_initialization_and_discovery(mcp_client: AsyncClient) -> None:
     assert result["result"]["serverInfo"]["name"] == "Second Brain"
     tools = (await rpc(mcp_client, "tools/list"))["result"]["tools"]
     names = {tool["name"] for tool in tools}
-    assert len(names) == 29
+    assert len(names) == 88
     assert {"create_memory", "get_daily_plan", "get_grocery_list", "log_workout_session"} <= names
     for tool in tools:
         assert tool["description"]
@@ -158,29 +145,15 @@ async def test_missing_token_challenges_with_resource_discovery(mcp_client: Asyn
 
 
 @pytest.mark.anyio
-@pytest.mark.parametrize(
-    "claims",
-    [
-        {"aud": "https://other.example.com"},
-        {"iss": "https://evil.example.com"},
-        {"sub": "unmapped"},
-        {"exp": datetime(2020, 1, 1, tzinfo=UTC)},
-        {"scope": ["brain:read"]},
-    ],
-)
-async def test_invalid_oauth_tokens_rejected(
-    mcp_client: AsyncClient, signing_key: rsa.RSAPrivateKey, claims: JSON
+async def test_unknown_expired_and_refresh_tokens_are_rejected(
+    mcp_client: AsyncClient, bearer: Bearer, test_engine: AsyncEngine, test_user: User
 ) -> None:
-    mcp_client.headers["Authorization"] = "Bearer " + token(signing_key, **claims)
-    response = await mcp_client.post("/api/mcp", json={})
-    assert response.status_code == 401
-
-
-@pytest.mark.anyio
-async def test_wrong_signature_rejected(mcp_client: AsyncClient) -> None:
-    key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
-    mcp_client.headers["Authorization"] = "Bearer " + token(key)
-    assert (await mcp_client.post("/api/mcp", json={})).status_code == 401
+    async with async_sessionmaker(test_engine)() as db:
+        refresh, _ = await issue(db, "refresh", "test-client", test_user.id, SCOPES)
+        await db.commit()
+    for value in ["not-a-token", await bearer(expired=True), refresh]:
+        mcp_client.headers["Authorization"] = "Bearer " + value
+        assert (await mcp_client.post("/api/mcp", json={})).status_code == 401
 
 
 @pytest.mark.anyio
@@ -201,9 +174,9 @@ async def test_wrong_signature_rejected(mcp_client: AsyncClient) -> None:
     ],
 )
 async def test_read_token_cannot_write_or_read_fitness(
-    mcp_client: AsyncClient, signing_key: rsa.RSAPrivateKey, name: str, arguments: JSON
+    mcp_client: AsyncClient, bearer: Bearer, name: str, arguments: JSON
 ) -> None:
-    mcp_client.headers["Authorization"] = "Bearer " + token(signing_key, scope="brain:read")
+    mcp_client.headers["Authorization"] = "Bearer " + await bearer("brain:read")
     result = await call(mcp_client, name, arguments)
     assert result["isError"]
     assert result["structuredContent"]["error"] == "insufficient_scope"
@@ -701,7 +674,7 @@ async def test_create_note_uses_existing_pages(
 
 @pytest.mark.anyio
 async def test_read_token_cannot_inspect_fitness_proposal(
-    mcp_client: AsyncClient, signing_key: rsa.RSAPrivateKey
+    mcp_client: AsyncClient, bearer: Bearer
 ) -> None:
     proposal = await data(
         mcp_client,
@@ -711,7 +684,7 @@ async def test_read_token_cannot_inspect_fitness_proposal(
             "exercises": [{"exercise_id": str(uuid4()), "set_number": 1}],
         },
     )
-    mcp_client.headers["Authorization"] = "Bearer " + token(signing_key, scope="brain:read")
+    mcp_client.headers["Authorization"] = "Bearer " + await bearer("brain:read")
     assert (await call(mcp_client, "get_action_status", {"id": proposal["action_id"]}))["isError"]
 
 
@@ -746,8 +719,495 @@ async def test_official_sdk_client_can_initialize_list_and_call(mcp_client: Asyn
         async with ClientSession(streams[0], streams[1]) as session:
             initialized = await session.initialize()
             assert initialized.serverInfo.name == "Second Brain"
-            assert len((await session.list_tools()).tools) == 29
+            assert len((await session.list_tools()).tools) == 88
             result = await session.call_tool("get_grocery_list", {})
             assert not result.isError
             assert result.structuredContent is not None
             assert result.structuredContent["data"]["items"] == []
+
+
+@pytest.mark.anyio
+async def test_calendar_events_are_proposed_then_created_edited_and_deleted(
+    mcp_client: AsyncClient, client: AsyncClient, test_user: User, test_db_session: AsyncSession
+) -> None:
+    cal = Calendar(user_id=test_user.id, name="Personal", color="#ffffff")
+    test_db_session.add(cal)
+    await test_db_session.commit()
+    assert (await data(mcp_client, "list_calendars"))[0]["id"] == cal.id
+    proposal = await data(
+        mcp_client,
+        "create_calendar_event",
+        {
+            "event": {
+                "calendar_id": cal.id,
+                "title": "Dentist",
+                "start_at": "2026-10-08T10:00:00+02:00",
+                "end_at": "2026-10-08T11:00:00+02:00",
+            }
+        },
+    )
+    assert await test_db_session.scalar(select(func.count()).select_from(CalendarEvent)) == 0
+    await approve(client, test_user, proposal)
+    week = {"date_range": {"start": "2026-10-08", "end": "2026-10-08"}}
+    event = (await data(mcp_client, "get_calendar_events", week))["events"][0]
+    assert event["title"] == "Dentist"
+    proposal = await data(
+        mcp_client,
+        "update_calendar_event",
+        {"id": event["id"], "changes": {"location": "Clinic"}},
+    )
+    await approve(client, test_user, proposal)
+    assert (await data(mcp_client, "get_calendar_events", week))["events"][0][
+        "location"
+    ] == "Clinic"
+    proposal = await data(mcp_client, "delete_calendar_event", {"id": event["id"]})
+    await approve(client, test_user, proposal)
+    assert (await data(mcp_client, "get_calendar_events", week))["events"] == []
+
+
+@pytest.mark.anyio
+async def test_backwards_event_times_are_rejected_before_proposal(
+    mcp_client: AsyncClient,
+) -> None:
+    result = await call(
+        mcp_client,
+        "create_calendar_event",
+        {
+            "event": {
+                "calendar_id": str(uuid4()),
+                "title": "Bad",
+                "start_at": "2026-10-08T11:00:00+02:00",
+                "end_at": "2026-10-08T10:00:00+02:00",
+            }
+        },
+    )
+    assert result["isError"]
+
+
+@pytest.mark.anyio
+async def test_foreign_calendar_cannot_receive_events(
+    mcp_client: AsyncClient,
+    client: AsyncClient,
+    test_user: User,
+    other_user: User,
+    test_db_session: AsyncSession,
+) -> None:
+    cal = Calendar(user_id=other_user.id, name="Theirs", color="#ffffff")
+    test_db_session.add(cal)
+    await test_db_session.commit()
+    proposal = await data(
+        mcp_client,
+        "create_calendar_event",
+        {
+            "event": {
+                "calendar_id": cal.id,
+                "title": "Intrusion",
+                "start_at": "2026-10-08T10:00:00+02:00",
+                "end_at": "2026-10-08T11:00:00+02:00",
+            }
+        },
+    )
+    client.cookies.set("access_token", generate_jwt(test_user.id, "access", 5))
+    response = await client.post(
+        f"/api/ai/conversations/{proposal['conversation_id']}/confirm",
+        json={"action_id": proposal["action_id"]},
+    )
+    assert response.status_code == 404
+    assert await test_db_session.scalar(select(func.count()).select_from(CalendarEvent)) == 0
+
+
+@pytest.mark.anyio
+async def test_meals_require_fitness_scope_and_feed_the_daily_summary(
+    mcp_client: AsyncClient,
+    client: AsyncClient,
+    test_user: User,
+    bearer: Bearer,
+) -> None:
+    meal = {"date": "2026-10-08T12:00:00+02:00", "notes": "Pasta", "calories": 650}
+    proposal = await data(mcp_client, "log_meal", {"meal": meal})
+    await approve(client, test_user, proposal)
+    day = {"date_range": {"start": "2026-10-08", "end": "2026-10-08"}}
+    logged = (await data(mcp_client, "get_meal_logs", day))["meals"][0]
+    assert logged["notes"] == "Pasta" and logged["status"] == "logged"
+    proposal = await data(
+        mcp_client, "update_meal_log", {"id": logged["id"], "changes": {"calories": 700}}
+    )
+    await approve(client, test_user, proposal)
+    summary = await data(mcp_client, "get_food_summary", day)
+    assert summary["days"][0]["calories_consumed"] == 700
+    mcp_client.headers["Authorization"] = "Bearer " + await bearer("brain:read")
+    assert (await call(mcp_client, "get_meal_logs", day))["isError"]
+    assert (await call(mcp_client, "get_action_status", {"id": proposal["action_id"]}))["isError"]
+
+
+@pytest.mark.anyio
+async def test_meal_deletion_is_high_risk_and_waits_for_approval(
+    mcp_client: AsyncClient, client: AsyncClient, test_user: User, test_db_session: AsyncSession
+) -> None:
+    log = MealLog(
+        user_id=test_user.id, date=datetime(2026, 10, 8, 10, tzinfo=UTC), meal_type="lunch"
+    )
+    test_db_session.add(log)
+    await test_db_session.commit()
+    proposal = await data(mcp_client, "delete_meal_log", {"id": log.id})
+    assert await test_db_session.scalar(select(func.count()).select_from(MealLog)) == 1
+    await approve(client, test_user, proposal)
+    test_db_session.expire_all()
+    assert await test_db_session.scalar(select(func.count()).select_from(MealLog)) == 0
+
+
+@pytest.mark.anyio
+async def test_wardrobe_garments_outfits_and_schedule(
+    mcp_client: AsyncClient, client: AsyncClient, test_user: User, test_db_session: AsyncSession
+) -> None:
+    cal = Calendar(user_id=test_user.id, name="Personal", color="#ffffff")
+    test_db_session.add(cal)
+    await test_db_session.commit()
+    proposal = await data(
+        mcp_client, "create_garment", {"garment": {"name": "Navy blazer", "category": "Jackets"}}
+    )
+    await approve(client, test_user, proposal)
+    garment = (await data(mcp_client, "list_garments"))["garments"][0]
+    proposal = await data(
+        mcp_client, "update_garment", {"id": garment["id"], "changes": {"color": "Navy"}}
+    )
+    await approve(client, test_user, proposal)
+    assert (await data(mcp_client, "list_garments"))["garments"][0] == {
+        **garment,
+        "color": "Navy",
+    }
+    proposal = await data(
+        mcp_client,
+        "create_outfit",
+        {"outfit": {"name": "Office", "garment_ids": [garment["id"]]}},
+    )
+    await approve(client, test_user, proposal)
+    outfit = (await data(mcp_client, "list_outfits"))["outfits"][0]
+    proposal = await data(
+        mcp_client,
+        "schedule_outfit",
+        {"schedule": {"outfit_id": outfit["id"], "calendar_id": cal.id, "date": "2026-10-08"}},
+    )
+    await approve(client, test_user, proposal)
+    scheduled = (await data(mcp_client, "get_outfit_schedule"))["schedule"][0]
+    assert scheduled["outfit_id"] == outfit["id"]
+    proposal = await data(mcp_client, "unschedule_outfit", {"event_id": scheduled["event_id"]})
+    await approve(client, test_user, proposal)
+    assert (await data(mcp_client, "get_outfit_schedule"))["schedule"] == []
+    proposal = await data(mcp_client, "delete_garment", {"id": garment["id"]})
+    client.cookies.set("access_token", generate_jwt(test_user.id, "access", 5))
+    response = await client.post(
+        f"/api/ai/conversations/{proposal['conversation_id']}/confirm",
+        json={"action_id": proposal["action_id"]},
+    )
+    assert response.status_code == 409  # still part of a saved outfit
+    assert await test_db_session.scalar(select(func.count()).select_from(WardrobeGarment)) == 1
+
+
+async def confirm(client: AsyncClient, user: User, proposal: JSON) -> int:
+    client.cookies.set("access_token", generate_jwt(user.id, "access", 5))
+    response = await client.post(
+        f"/api/ai/conversations/{proposal['conversation_id']}/confirm",
+        json={"action_id": proposal["action_id"]},
+    )
+    return response.status_code
+
+
+EVENT = {
+    "title": "Gym",
+    "start_at": "2026-10-08T18:00:00+02:00",
+    "end_at": "2026-10-08T19:00:00+02:00",
+}
+
+
+@pytest.mark.anyio
+async def test_app_handler_writes_cannot_be_replayed_and_failures_stay_pending(
+    mcp_client: AsyncClient,
+    client: AsyncClient,
+    test_user: User,
+    other_user: User,
+    test_db_session: AsyncSession,
+) -> None:
+    own = Calendar(user_id=test_user.id, name="Mine", color="#ffffff")
+    theirs = Calendar(user_id=other_user.id, name="Theirs", color="#ffffff")
+    test_db_session.add_all([own, theirs])
+    await test_db_session.commit()
+    proposal = await data(
+        mcp_client, "create_calendar_event", {"event": {**EVENT, "calendar_id": own.id}}
+    )
+    assert await confirm(client, test_user, proposal) == 200
+    assert await confirm(client, test_user, proposal) == 409
+    assert await test_db_session.scalar(select(func.count()).select_from(CalendarEvent)) == 1
+    failed = await data(
+        mcp_client, "create_calendar_event", {"event": {**EVENT, "calendar_id": theirs.id}}
+    )
+    assert await confirm(client, test_user, failed) == 404
+    status = await data(mcp_client, "get_action_status", {"id": failed["action_id"]})
+    assert status["status"] == "pending"
+
+
+@pytest.mark.anyio
+async def test_naive_datetimes_are_rejected(mcp_client: AsyncClient) -> None:
+    result = await call(
+        mcp_client,
+        "log_body_metric",
+        {"metric": {"date": "2026-10-08T08:00:00", "weight": 80}},
+    )
+    assert result["isError"]
+
+
+@pytest.mark.anyio
+async def test_event_health_links_need_fitness_write_and_plan_a_workout(
+    mcp_client: AsyncClient,
+    client: AsyncClient,
+    test_user: User,
+    test_db_session: AsyncSession,
+    bearer: Bearer,
+) -> None:
+    cal = Calendar(user_id=test_user.id, name="Mine", color="#ffffff")
+    test_db_session.add(cal)
+    await test_db_session.commit()
+    event = {"event": {**EVENT, "calendar_id": cal.id, "workout_type": "Strength"}}
+    proposal = await data(mcp_client, "create_calendar_event", event)
+    await approve(client, test_user, proposal)
+    workout = await test_db_session.scalar(select(WorkoutSession))
+    assert workout is not None and workout.status == "planned"
+    mcp_client.headers["Authorization"] = "Bearer " + await bearer("brain:read brain:write")
+    result = await call(mcp_client, "create_calendar_event", event)
+    assert result["structuredContent"]["error"] == "insufficient_scope"
+    assert (await call(mcp_client, "get_action_status", {"id": proposal["action_id"]}))["isError"]
+
+
+@pytest.mark.anyio
+async def test_notes_can_be_edited_linked_trashed_and_restored(
+    mcp_client: AsyncClient, client: AsyncClient, test_user: User, test_db_session: AsyncSession
+) -> None:
+    page = Page(user_id=test_user.id, title="Ideas")
+    other = Page(user_id=test_user.id, title="Projects")
+    test_db_session.add_all([page, other])
+    await test_db_session.commit()
+    steps: list[tuple[str, JSON]] = [
+        ("update_note", {"id": page.id, "changes": {"title": "Big ideas"}}),
+        ("replace_note_content", {"id": page.id, "content": "First"}),
+        ("append_to_note", {"id": page.id, "content": "Second"}),
+        (
+            "create_link",
+            {
+                "link": {
+                    "source_type": "page",
+                    "source_id": page.id,
+                    "target_type": "page",
+                    "target_id": other.id,
+                    "relation": "related",
+                }
+            },
+        ),
+    ]
+    for name, args in steps:
+        await approve(client, test_user, await data(mcp_client, name, args))
+    note = await data(mcp_client, "get_note", {"id": page.id})
+    assert note["title"] == "Big ideas"
+    assert note["content"].index("First") < note["content"].index("Second")
+    links = (await data(mcp_client, "get_links", {"node_type": "page", "id": other.id}))["links"]
+    assert links[0]["source_id"] == page.id
+    await approve(client, test_user, await data(mcp_client, "delete_link", {"id": links[0]["id"]}))
+    assert (await data(mcp_client, "get_links", {"node_type": "page", "id": other.id}))[
+        "links"
+    ] == []
+    await approve(client, test_user, await data(mcp_client, "trash_note", {"id": page.id}))
+    trashed = (await data(mcp_client, "list_trashed_notes"))["notes"]
+    assert [row["id"] for row in trashed] == [page.id]
+    await approve(client, test_user, await data(mcp_client, "restore_note", {"id": page.id}))
+    assert (await data(mcp_client, "list_trashed_notes"))["notes"] == []
+
+
+@pytest.mark.anyio
+async def test_links_to_meals_need_fitness_write(
+    mcp_client: AsyncClient,
+    test_user: User,
+    test_db_session: AsyncSession,
+    bearer: Bearer,
+) -> None:
+    mcp_client.headers["Authorization"] = "Bearer " + await bearer("brain:read brain:write")
+    link = {
+        "source_type": "page",
+        "source_id": str(uuid4()),
+        "target_type": "meal_log",
+        "target_id": str(uuid4()),
+        "relation": "related",
+    }
+    result = await call(mcp_client, "create_link", {"link": link})
+    assert result["structuredContent"]["error"] == "insufficient_scope"
+    result = await call(mcp_client, "get_links", {"node_type": "meal_log", "id": str(uuid4())})
+    assert result["isError"]
+
+
+@pytest.mark.anyio
+async def test_database_properties_and_views(
+    mcp_client: AsyncClient, client: AsyncClient, test_user: User, test_db_session: AsyncSession
+) -> None:
+    database = Page(user_id=test_user.id, title="Reading", type="database")
+    test_db_session.add(database)
+    await test_db_session.commit()
+    await approve(
+        client,
+        test_user,
+        await data(
+            mcp_client,
+            "create_database_property",
+            {"id": database.id, "property": {"name": "Author", "type": "text"}},
+        ),
+    )
+    await approve(
+        client,
+        test_user,
+        await data(
+            mcp_client,
+            "create_database_view",
+            {"id": database.id, "view": {"name": "Board", "type": "board"}},
+        ),
+    )
+    schema = await data(mcp_client, "get_database_schema", {"id": database.id})
+    prop = next(row for row in schema["properties"] if row["name"] == "Author")
+    await approve(
+        client,
+        test_user,
+        await data(
+            mcp_client,
+            "update_database_property",
+            {"id": prop["id"], "changes": {"name": "Writer"}},
+        ),
+    )
+    view = next(row for row in schema["views"] if row["name"] == "Board")
+    await approve(
+        client, test_user, await data(mcp_client, "delete_database_view", {"id": view["id"]})
+    )
+    schema = await data(mcp_client, "get_database_schema", {"id": database.id})
+    assert "Writer" in {row["name"] for row in schema["properties"]}
+    assert "Board" not in {row["name"] for row in schema["views"]}
+    assert (await call(mcp_client, "update_database_property", {"id": prop["id"], "changes": {}}))[
+        "isError"
+    ]
+
+
+@pytest.mark.anyio
+async def test_fitness_library_goals_metrics_and_sets(
+    mcp_client: AsyncClient, client: AsyncClient, test_user: User, test_db_session: AsyncSession
+) -> None:
+    await approve(
+        client,
+        test_user,
+        await data(
+            mcp_client, "create_exercise", {"exercise": {"name": "Squat", "unit": "reps+weight"}}
+        ),
+    )
+    exercise = (await data(mcp_client, "list_exercises", {"query": "squat"}))[0]
+    await approve(
+        client,
+        test_user,
+        await data(
+            mcp_client, "update_exercise", {"id": exercise["id"], "changes": {"name": "Back squat"}}
+        ),
+    )
+    await approve(
+        client,
+        test_user,
+        await data(
+            mcp_client,
+            "create_fitness_goal",
+            {
+                "goal": {
+                    "target_type": "exercise_max",
+                    "exercise_id": exercise["id"],
+                    "target_value": 120,
+                }
+            },
+        ),
+    )
+    assert (await data(mcp_client, "get_fitness_goals"))[0]["target_value"] == 120
+    await approve(
+        client,
+        test_user,
+        await data(
+            mcp_client,
+            "log_body_metric",
+            {"metric": {"date": "2026-10-08T08:00:00+02:00", "weight": 80.5}},
+        ),
+    )
+    day = {"date_range": {"start": "2026-10-08", "end": "2026-10-08"}}
+    assert (await data(mcp_client, "get_body_metrics", day))["metrics"][0]["weight"] == 80.5
+    workout = WorkoutSession(
+        user_id=test_user.id, date=datetime(2026, 10, 8, 16, tzinfo=UTC), type="Legs"
+    )
+    test_db_session.add(workout)
+    await test_db_session.commit()
+    await approve(
+        client,
+        test_user,
+        await data(
+            mcp_client,
+            "add_workout_set",
+            {
+                "session_id": workout.id,
+                "set": {"exercise_id": exercise["id"], "set_number": 1, "reps": 5, "weight": 100},
+            },
+        ),
+    )
+    sets = (await data(mcp_client, "get_workout_session", {"id": workout.id}))["sets"]
+    await approve(
+        client,
+        test_user,
+        await data(
+            mcp_client,
+            "update_workout_set",
+            {"session_id": workout.id, "id": sets[0]["id"], "changes": {"reps": 6}},
+        ),
+    )
+    sets = (await data(mcp_client, "get_workout_session", {"id": workout.id}))["sets"]
+    assert sets[0]["reps"] == 6
+    await approve(
+        client,
+        test_user,
+        await data(mcp_client, "delete_workout_session", {"id": workout.id}),
+    )
+    assert (await call(mcp_client, "get_workout_session", {"id": workout.id}))["isError"]
+
+
+@pytest.mark.anyio
+async def test_calendar_setup_and_sharing(
+    mcp_client: AsyncClient, client: AsyncClient, test_user: User, other_user: User
+) -> None:
+    await approve(
+        client,
+        test_user,
+        await data(
+            mcp_client, "create_calendar", {"calendar": {"name": "Uni", "color": "#4f46e5"}}
+        ),
+    )
+    cal = (await data(mcp_client, "list_calendars"))[0]
+    for name, args in [
+        ("update_calendar", {"id": cal["id"], "changes": {"name": "University"}}),
+        (
+            "share_calendar",
+            {"calendar_id": cal["id"], "share": {"email": other_user.email, "role": "viewer"}},
+        ),
+        (
+            "update_calendar_share",
+            {"calendar_id": cal["id"], "recipient_id": other_user.id, "role": "editor"},
+        ),
+    ]:
+        await approve(client, test_user, await data(mcp_client, name, args))
+    cal = (await data(mcp_client, "list_calendars"))[0]
+    assert cal["name"] == "University"
+    assert cal["collaborators"][0]["role"] == "editor"
+    await approve(
+        client,
+        test_user,
+        await data(
+            mcp_client,
+            "unshare_calendar",
+            {"calendar_id": cal["id"], "recipient_id": other_user.id},
+        ),
+    )
+    await approve(client, test_user, await data(mcp_client, "delete_calendar", {"id": cal["id"]}))
+    assert await data(mcp_client, "list_calendars") == []
