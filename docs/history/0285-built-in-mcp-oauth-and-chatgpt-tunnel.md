@@ -1,7 +1,7 @@
 # 0285 — Built-in OAuth sign-in and ChatGPT tunnel for the MCP connector
 
 Date: 2026-12-05
-Status: pending approval (code accepted; VPS deployment and live ChatGPT link not yet done)
+Status: accepted (deployed to the VPS and linked from ChatGPT on 2026-12-05)
 
 ## What changed
 - Second Brain is now its own OAuth 2.1 authorization server for `/api/mcp`. The
@@ -57,6 +57,9 @@ verifies PKCE and the client) → access + refresh rows → each MCP call is che
   `routes/connect.py`, and `SCOPE_LABELS` in `apps/web/src/lib/connectScopes.ts`.
 - To support Claude.ai later, a public route restricted to Anthropic's published
   outbound addresses would be needed; the OAuth server itself already works for it.
-- Pending owner action: set the tunnel variables, run migrations, deploy with both
-  compose files, link in ChatGPT. Unverified: that `/register` and `/token` travel
-  through the tunnel, and that Traefik sees the tunnel's requests from the VPN subnet.
+- Live setup: the VPS `.env` sets `MCP_ENABLED`, `TUNNEL_CLIENT_VERSION`,
+  `CONTROL_PLANE_TUNNEL_ID`, `CONTROL_PLANE_API_KEY` and
+  `COMPOSE_FILE=compose.yaml:compose.mcp.yaml`, so plain `docker compose` commands
+  include the tunnel. Verified 2026-12-05: the tunnel discovers and forwards the OAuth
+  endpoints, ChatGPT registered, received tokens and called tools through Traefik's
+  VPN allowlist. Tunnel health: `curl http://127.0.0.1:18080/readyz` on the VPS.

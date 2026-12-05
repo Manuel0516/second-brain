@@ -157,6 +157,9 @@ async def daily(db: AsyncSession, user: User, span: s.DateRange) -> JSON:
 HEALTH_NODES = {"meal_log", "workout_session"}
 
 
+ACTIVITY = "ChatGPT activity"
+
+
 def is_health(name: str, args: JSON) -> bool:
     """Whether a proposal touches health data (fitness scopes, hidden from read-only tokens)."""
     link = args.get("link")
@@ -214,6 +217,38 @@ async def proposals(db: AsyncSession, user: User, name: str, args: JSON) -> JSON
         "next_step": "Open this conversation in Second Brain Assistant and approve or reject. "
         "No domain data has changed. Use get_action_status after approval.",
     }
+
+
+async def apply_confirmed(db: AsyncSession, user: User, name: str, args: JSON) -> JSON:
+    """Apply a non-destructive write the user already confirmed in ChatGPT's own prompt."""
+    result = await apply_write(name, args, db, user)
+    data = result["data"]
+    # One shared conversation keeps a readable log of what ChatGPT changed.
+    conversation = await db.scalar(
+        select(AIConversation)
+        .where(AIConversation.user_id == user.id, AIConversation.title == ACTIVITY)
+        .limit(1)
+    )
+    if conversation is None:
+        conversation = AIConversation(user_id=user.id, title=ACTIVITY)
+        db.add(conversation)
+        await db.flush()
+    action = AIAction(
+        user_id=user.id,
+        conversation_id=conversation.id,
+        tool=f"mcp_{name}",
+        action=name.split("_")[0],
+        origin="mcp",
+        status="executed",
+        preview={"args": args},
+        entity_id=data.get("id") if isinstance(data, dict) else None,
+    )
+    db.add(action)
+    db.add(
+        AIMessage(conversation_id=conversation.id, role="assistant", content=f"ChatGPT: {name}.")
+    )
+    await db.commit()
+    return {"status": "applied", "action_id": action.id, "data": data}
 
 
 async def validate_plan(db: AsyncSession, user: User, payload: s.DailyPlan) -> None:
@@ -481,7 +516,12 @@ async def update_note(p: Any, db: AsyncSession, user: User) -> JSON:
 
 
 async def replace_note_content(p: Any, db: AsyncSession, user: User) -> JSON:
-    patch = notes.PagePatch(content={"type": "doc", "content": blocks(p.content)})
+    content = (
+        {"type": "doc", "content": blocks(p.content)}
+        if isinstance(p.content, str)
+        else p.content.model_dump(exclude_none=True)
+    )
+    patch = notes.PagePatch(content=content)
     return dumped(await notes.patch_page(str(p.id), patch, user, db))
 
 

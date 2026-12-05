@@ -7,7 +7,8 @@ Entries are numbered sequentially. Add new entries at the top.
 
 | #                                                                       | Title                                                                                                  | Date       | Status                     |
 | ----------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ | ---------- | -------------------------- |
-| [0285](0285-built-in-mcp-oauth-and-chatgpt-tunnel.md) | Built-in MCP OAuth sign-in and ChatGPT tunnel | 2026-12-05 | pending approval |
+| [0286](0286-chatgpt-confirms-writes-and-checklist-notes.md) | ChatGPT confirms ordinary writes; checklist notes | 2026-12-05 | accepted |
+| [0285](0285-built-in-mcp-oauth-and-chatgpt-tunnel.md) | Built-in MCP OAuth sign-in and ChatGPT tunnel | 2026-12-05 | accepted |
 | [0284](0284-mcp-calendar-food-wardrobe-tools.md) | MCP connector covers almost the whole app | 2026-12-05 | accepted |
 | [0283](0283-shared-module-topbar-wardrobe-inputs.md) | Shared module topbar; wardrobe header and inputs | 2026-12-02 | accepted |
 | [0282](0282-calendar-event-context-menu.md) | Calendar event right-click menu | 2026-12-02 | accepted |

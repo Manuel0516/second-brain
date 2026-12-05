@@ -12,6 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 
 from app.config import Settings
 from app.models import (
+    AIAction,
     AIMemory,
     Calendar,
     CalendarEvent,
@@ -100,6 +101,8 @@ async def data(client: AsyncClient, name: str, arguments: JSON | None = None) ->
 
 
 async def approve(client: AsyncClient, user: User, proposal: JSON) -> None:
+    if proposal["status"] == "applied":  # confirmed in ChatGPT; nothing waits in the app
+        return
     client.cookies.set("access_token", generate_jwt(user.id, "access", 5))
     response = await client.post(
         f"/api/ai/conversations/{proposal['conversation_id']}/confirm",
@@ -215,8 +218,8 @@ async def test_memory_proposal_approval_search_and_update(
         "create_memory",
         {"content": "I study algebra in the morning", "category": "preference"},
     )
-    assert proposal["status"] == "pending_confirmation"
-    assert await test_db_session.scalar(select(func.count()).select_from(AIMemory)) == 0
+    assert proposal["status"] == "applied"  # the user confirmed it in ChatGPT
+    assert await test_db_session.scalar(select(func.count()).select_from(AIMemory)) == 1
     await approve(client, test_user, proposal)
     status = await data(mcp_client, "get_action_status", {"id": proposal["action_id"]})
     assert status["status"] == "executed"
@@ -305,7 +308,9 @@ async def test_groceries_merge_same_units_and_require_approval_for_removal(
 async def test_rejection_does_not_mutate_or_resume_local_agent(
     mcp_client: AsyncClient, client: AsyncClient, test_user: User
 ) -> None:
-    proposal = await data(mcp_client, "create_memory", {"content": "Rejected"})
+    item = await data(mcp_client, "add_grocery_item", {"name": "Eggs"})
+    proposal = await data(mcp_client, "remove_grocery_item", {"id": item["data"]["id"]})
+    assert proposal["status"] == "pending_confirmation"
     client.cookies.set("access_token", generate_jwt(test_user.id, "access", 5))
     response = await client.post(
         f"/api/ai/conversations/{proposal['conversation_id']}/reject",
@@ -315,21 +320,22 @@ async def test_rejection_does_not_mutate_or_resume_local_agent(
     assert (await data(mcp_client, "get_action_status", {"id": proposal["action_id"]}))[
         "status"
     ] == "rejected"
-    assert await data(mcp_client, "search_memories", {"query": "Rejected"}) == []
+    assert len((await data(mcp_client, "get_grocery_list"))["items"]) == 1
 
 
 @pytest.mark.anyio
 async def test_approval_cannot_be_replayed(
     mcp_client: AsyncClient, client: AsyncClient, test_user: User
 ) -> None:
-    proposal = await data(mcp_client, "add_grocery_item", {"name": "Eggs"})
+    item = await data(mcp_client, "add_grocery_item", {"name": "Eggs"})
+    proposal = await data(mcp_client, "remove_grocery_item", {"id": item["data"]["id"]})
     await approve(client, test_user, proposal)
     response = await client.post(
         f"/api/ai/conversations/{proposal['conversation_id']}/confirm",
         json={"action_id": proposal["action_id"]},
     )
     assert response.status_code == 409
-    assert (await data(mcp_client, "get_grocery_list"))["items"][0]["quantity"]["amount"] == 1
+    assert (await data(mcp_client, "get_grocery_list"))["items"] == []
 
 
 @pytest.mark.anyio
@@ -350,7 +356,7 @@ async def test_plans_check_recurring_calendar_conflicts(
         )
     )
     await test_db_session.commit()
-    proposal = await data(
+    conflict = await call(
         mcp_client,
         "create_daily_plan",
         {
@@ -364,12 +370,7 @@ async def test_plans_check_recurring_calendar_conflicts(
             ],
         },
     )
-    client.cookies.set("access_token", generate_jwt(test_user.id, "access", 5))
-    response = await client.post(
-        f"/api/ai/conversations/{proposal['conversation_id']}/confirm",
-        json={"action_id": proposal["action_id"]},
-    )
-    assert response.status_code == 409
+    assert conflict["structuredContent"]["error"] == "conflict"
     proposal = await data(
         mcp_client,
         "create_daily_plan",
@@ -405,7 +406,6 @@ async def test_workout_logging_is_atomic_and_reuses_calendar_links(
             "exercises": [{"exercise_id": exercise.id, "set_number": 1, "reps": 8, "weight": 60}],
         },
     )
-    assert await test_db_session.scalar(select(func.count()).select_from(WorkoutSession)) == 0
     await approve(client, test_user, proposal)
     history = await data(
         mcp_client,
@@ -435,7 +435,7 @@ async def test_foreign_exercise_is_rejected_before_creating_session(
     exercise = Exercise(user_id=other_user.id, name="Private", category="strength", unit="kg")
     test_db_session.add(exercise)
     await test_db_session.commit()
-    proposal = await data(
+    result = await call(
         mcp_client,
         "log_workout_session",
         {
@@ -443,12 +443,7 @@ async def test_foreign_exercise_is_rejected_before_creating_session(
             "exercises": [{"exercise_id": exercise.id, "set_number": 1}],
         },
     )
-    client.cookies.set("access_token", generate_jwt(test_user.id, "access", 5))
-    response = await client.post(
-        f"/api/ai/conversations/{proposal['conversation_id']}/confirm",
-        json={"action_id": proposal["action_id"]},
-    )
-    assert response.status_code == 404
+    assert result["structuredContent"]["error"] == "not_found"
     assert await test_db_session.scalar(select(func.count()).select_from(WorkoutSession)) == 0
 
 
@@ -503,7 +498,7 @@ async def test_backend_failure_is_safe(
 async def test_foreign_account_cannot_approve_proposal(
     mcp_client: AsyncClient, client: AsyncClient, other_user: User
 ) -> None:
-    proposal = await data(mcp_client, "create_memory", {"content": "Owner's memory"})
+    proposal = await data(mcp_client, "delete_body_metric", {"id": str(uuid4())})
     client.cookies.set("access_token", generate_jwt(other_user.id, "access", 5))
     response = await client.post(
         f"/api/ai/conversations/{proposal['conversation_id']}/confirm",
@@ -585,16 +580,12 @@ async def test_grocery_unit_conflicts_do_not_mutate(
         mcp_client, "add_grocery_item", {"name": "Milk", "quantity": {"amount": 1, "unit": "L"}}
     )
     await approve(client, test_user, first)
-    second = await data(
+    second = await call(
         mcp_client,
         "add_grocery_item",
         {"name": "MILK", "quantity": {"amount": 2, "unit": "bottle"}},
     )
-    response = await client.post(
-        f"/api/ai/conversations/{second['conversation_id']}/confirm",
-        json={"action_id": second["action_id"]},
-    )
-    assert response.status_code == 409
+    assert second["structuredContent"]["error"] == "conflict"
     assert (await data(mcp_client, "get_grocery_list"))["items"][0]["quantity"]["amount"] == 1
     suggestions = await data(mcp_client, "generate_grocery_suggestions", {"context": "dinner"})
     assert not suggestions["inventory_available"] and suggestions["suggestions"] == []
@@ -676,14 +667,7 @@ async def test_create_note_uses_existing_pages(
 async def test_read_token_cannot_inspect_fitness_proposal(
     mcp_client: AsyncClient, bearer: Bearer
 ) -> None:
-    proposal = await data(
-        mcp_client,
-        "log_workout_session",
-        {
-            "date": "2026-10-08T18:00:00+02:00",
-            "exercises": [{"exercise_id": str(uuid4()), "set_number": 1}],
-        },
-    )
+    proposal = await data(mcp_client, "delete_workout_session", {"id": str(uuid4())})
     mcp_client.headers["Authorization"] = "Bearer " + await bearer("brain:read")
     assert (await call(mcp_client, "get_action_status", {"id": proposal["action_id"]}))["isError"]
 
@@ -746,8 +730,7 @@ async def test_calendar_events_are_proposed_then_created_edited_and_deleted(
             }
         },
     )
-    assert await test_db_session.scalar(select(func.count()).select_from(CalendarEvent)) == 0
-    await approve(client, test_user, proposal)
+    assert proposal["status"] == "applied"
     week = {"date_range": {"start": "2026-10-08", "end": "2026-10-08"}}
     event = (await data(mcp_client, "get_calendar_events", week))["events"][0]
     assert event["title"] == "Dentist"
@@ -795,7 +778,7 @@ async def test_foreign_calendar_cannot_receive_events(
     cal = Calendar(user_id=other_user.id, name="Theirs", color="#ffffff")
     test_db_session.add(cal)
     await test_db_session.commit()
-    proposal = await data(
+    result = await call(
         mcp_client,
         "create_calendar_event",
         {
@@ -807,12 +790,7 @@ async def test_foreign_calendar_cannot_receive_events(
             }
         },
     )
-    client.cookies.set("access_token", generate_jwt(test_user.id, "access", 5))
-    response = await client.post(
-        f"/api/ai/conversations/{proposal['conversation_id']}/confirm",
-        json={"action_id": proposal["action_id"]},
-    )
-    assert response.status_code == 404
+    assert result["structuredContent"]["error"] == "not_found"
     assert await test_db_session.scalar(select(func.count()).select_from(CalendarEvent)) == 0
 
 
@@ -905,6 +883,8 @@ async def test_wardrobe_garments_outfits_and_schedule(
 
 
 async def confirm(client: AsyncClient, user: User, proposal: JSON) -> int:
+    if proposal["status"] == "applied":
+        return 200
     client.cookies.set("access_token", generate_jwt(user.id, "access", 5))
     response = await client.post(
         f"/api/ai/conversations/{proposal['conversation_id']}/confirm",
@@ -931,16 +911,23 @@ async def test_app_handler_writes_cannot_be_replayed_and_failures_stay_pending(
     own = Calendar(user_id=test_user.id, name="Mine", color="#ffffff")
     theirs = Calendar(user_id=other_user.id, name="Theirs", color="#ffffff")
     test_db_session.add_all([own, theirs])
+    await test_db_session.flush()
+    foreign = CalendarEvent(
+        calendar_id=theirs.id,
+        title="Theirs",
+        start_at=datetime(2026, 10, 8, 16, tzinfo=UTC),
+        end_at=datetime(2026, 10, 8, 17, tzinfo=UTC),
+    )
+    test_db_session.add(foreign)
     await test_db_session.commit()
-    proposal = await data(
+    created = await data(
         mcp_client, "create_calendar_event", {"event": {**EVENT, "calendar_id": own.id}}
     )
+    proposal = await data(mcp_client, "delete_calendar_event", {"id": created["data"]["id"]})
     assert await confirm(client, test_user, proposal) == 200
     assert await confirm(client, test_user, proposal) == 409
     assert await test_db_session.scalar(select(func.count()).select_from(CalendarEvent)) == 1
-    failed = await data(
-        mcp_client, "create_calendar_event", {"event": {**EVENT, "calendar_id": theirs.id}}
-    )
+    failed = await data(mcp_client, "delete_calendar_event", {"id": foreign.id})
     assert await confirm(client, test_user, failed) == 404
     status = await data(mcp_client, "get_action_status", {"id": failed["action_id"]})
     assert status["status"] == "pending"
@@ -1019,6 +1006,83 @@ async def test_notes_can_be_edited_linked_trashed_and_restored(
     assert [row["id"] for row in trashed] == [page.id]
     await approve(client, test_user, await data(mcp_client, "restore_note", {"id": page.id}))
     assert (await data(mcp_client, "list_trashed_notes"))["notes"] == []
+
+
+CHECKLIST = {
+    "type": "doc",
+    "content": [
+        {"type": "heading", "attrs": {"level": 2}, "content": [{"type": "text", "text": "Trip"}]},
+        {
+            "type": "taskList",
+            "content": [
+                {
+                    "type": "taskItem",
+                    "attrs": {"checked": True},
+                    "content": [
+                        {
+                            "type": "paragraph",
+                            "content": [
+                                {"type": "text", "text": "Book "},
+                                {"type": "text", "text": "train", "marks": [{"type": "bold"}]},
+                            ],
+                        }
+                    ],
+                }
+            ],
+        },
+    ],
+}
+
+
+@pytest.mark.anyio
+async def test_note_content_can_become_a_native_checklist(
+    mcp_client: AsyncClient, client: AsyncClient, test_user: User, test_db_session: AsyncSession
+) -> None:
+    page = Page(user_id=test_user.id, title="Trip")
+    test_db_session.add(page)
+    await test_db_session.commit()
+    proposal = await data(mcp_client, "replace_note_content", {"id": page.id, "content": CHECKLIST})
+    assert proposal["status"] == "pending_confirmation"  # overwriting still waits in the app
+    await approve(client, test_user, proposal)
+    await test_db_session.refresh(page)
+    assert page.content == CHECKLIST  # whitespace and nesting kept exactly
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize(
+    "node",
+    [
+        {"type": "image", "attrs": {"src": "https://example.com/x.png"}},
+        {
+            "type": "paragraph",
+            "content": [
+                {
+                    "type": "text",
+                    "text": "x",
+                    "marks": [{"type": "link", "attrs": {"href": "javascript:alert(1)"}}],
+                }
+            ],
+        },
+    ],
+)
+async def test_unsupported_note_json_is_rejected(mcp_client: AsyncClient, node: JSON) -> None:
+    result = await call(
+        mcp_client,
+        "replace_note_content",
+        {"id": str(uuid4()), "content": {"type": "doc", "content": [node]}},
+    )
+    assert result["isError"]
+
+
+@pytest.mark.anyio
+async def test_confirmed_writes_are_logged_in_one_conversation(
+    mcp_client: AsyncClient, test_db_session: AsyncSession
+) -> None:
+    for name in ["Eggs", "Milk"]:
+        await data(mcp_client, "add_grocery_item", {"name": name})
+    rows = (await test_db_session.scalars(select(AIAction).where(AIAction.origin == "mcp"))).all()
+    assert [row.status for row in rows] == ["executed", "executed"]
+    assert rows[0].conversation_id == rows[1].conversation_id
 
 
 @pytest.mark.anyio

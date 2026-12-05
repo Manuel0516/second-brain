@@ -347,12 +347,58 @@ class NoteUpdate(Input):
     changes: NoteChanges
 
 
+class Mark(BaseModel):
+    # Not Input: text formatting must keep its exact whitespace.
+    model_config = ConfigDict(extra="forbid")
+    type: Literal["bold", "italic", "strike", "code", "underline", "link"]
+    attrs: dict[str, str | None] | None = None
+
+    @model_validator(mode="after")
+    def safe_link(self) -> "Mark":
+        href = (self.attrs or {}).get("href") or ""
+        if self.type == "link" and not href.startswith(("https://", "http://", "mailto:")):
+            raise ValueError("Links need an http(s) or mailto address")
+        return self
+
+
+class Node(BaseModel):
+    """A Notes editor block; only node types the editor renders natively are accepted."""
+
+    model_config = ConfigDict(extra="forbid")
+    type: Literal[
+        "paragraph",
+        "text",
+        "heading",
+        "bulletList",
+        "orderedList",
+        "listItem",
+        "taskList",
+        "taskItem",
+        "blockquote",
+        "codeBlock",
+        "horizontalRule",
+        "hardBreak",
+    ]
+    attrs: dict[str, str | int | bool | None] | None = None
+    content: list["Node"] | None = Field(default=None, max_length=500)
+    marks: list[Mark] | None = Field(default=None, max_length=10)
+    text: Annotated[str, Field(min_length=1, max_length=10_000)] | None = None
+
+
+class Doc(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    type: Literal["doc"]
+    content: list[Node] = Field(min_length=1, max_length=500)
+
+
 class NoteText(Input):
     id: UUID
+    content: Text | Doc
+
+
+class NoteAppend(Input):
+    id: UUID
     content: Text
-
-
-class NoteAppend(NoteText):
     position: Literal["start", "end"] = "end"
 
 

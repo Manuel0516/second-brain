@@ -89,23 +89,35 @@ before atomically creating the session, sets, and existing fitness calendar link
 
 ## Human approval
 
-Every write returns a proposal under `structuredContent.data` with
-`status=pending_confirmation`, `action_id`, `conversation_id` and the full preview.
-This records approval state but changes no domain data.
+ChatGPT asks you to confirm every tool marked as a write (`readOnlyHint=false`) before
+calling it. That confirmation is the approval for ordinary writes (create, update,
+log, schedule): they apply immediately and return `status=applied`, `action_id` and
+the result under `structuredContent.data`. Each one is also logged in a single
+Assistant conversation titled `ChatGPT activity`.
+
+Destructive writes (the `DESTRUCTIVE` set in `app/modules/mcp/schemas.py`: deletes,
+trash, unshare, `remove_grocery_item`, `replace_note_content`) still only create a
+proposal with `status=pending_confirmation`, `action_id` and `conversation_id`:
 
 1. Open Second Brain's Assistant.
-2. Select the conversation titled `ChatGPT: <tool_name>` from conversation history.
-3. Inspect the preview and approve or reject it using the existing controls.
+2. Select the conversation titled `ChatGPT: <tool_name>`.
+3. Inspect the preview and approve or reject it.
 4. Ask ChatGPT to call `get_action_status` with the returned `action_id`.
-5. An executed result includes the affected `resource_id`.
 
-There is deliberately no MCP approval tool. Model-supplied `confirmed=true` cannot
-bypass approval. Local user authentication, ownership checks, and pending-action
-locking protect the approval route. MCP writes ignore any looser local-agent
-autonomy setting. Failed validation leaves a proposal pending; reject it and issue
-a corrected proposal. Existing application undo is not implemented for MCP
-proposals; restore trashed groceries through Notes or propose a corrective edit.
+There is deliberately no MCP approval tool, so the model cannot approve its own
+destructive proposals. A failed approval leaves the proposal pending. Existing
+application undo is not implemented for MCP writes.
 Approval does not run a local AI provider or require a provider API key.
+
+## Note formatting
+
+`replace_note_content` accepts plain text or the editor's JSON document, so ChatGPT
+can turn notes into native checklists:
+`{"type":"doc","content":[{"type":"taskList","content":[{"type":"taskItem","attrs":{"checked":false},"content":[{"type":"paragraph","content":[{"type":"text","text":"Buy milk"}]}]}]}]}`.
+Allowed nodes: paragraph, text, heading, bulletList, orderedList, listItem, taskList,
+taskItem, blockquote, codeBlock, horizontalRule, hardBreak. Marks: bold, italic,
+strike, code, underline, link (http(s)/mailto only). Anything else is rejected so a
+note can never hold content the editor cannot render.
 
 ## Sign-in: Second Brain is its own OAuth server
 
