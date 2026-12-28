@@ -160,6 +160,39 @@
 .diary-observed dd .diary-note {
   margin-top: 6px;
 }
+.diary-place {
+  width: 100%;
+}
+.diary-observed [role='alert'] {
+  margin: 6px 0 0;
+  color: #d9573f;
+}
+.diary-weather {
+  display: flex;
+  align-items: flex-start;
+  gap: 4px;
+}
+.diary-weather button {
+  position: relative;
+  flex: 0 0 auto;
+  width: 20px;
+  height: 20px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: var(--r-sm);
+  background: transparent;
+  color: var(--text-tertiary);
+  cursor: pointer;
+  transition:
+    background 0.14s ease,
+    color 0.14s ease;
+}
+.diary-weather button:hover {
+  background: var(--bg-raised);
+  color: var(--text-primary);
+}
 .diary-observed a {
   color: var(--accent);
 }
@@ -349,6 +382,11 @@
   }
   .diary-page .repeat-segmented button::after {
     inset: -4px 0;
+  }
+  .diary-weather button::after {
+    content: '';
+    position: absolute;
+    inset: -12px;
   }
   .diary-row {
     min-height: 44px;

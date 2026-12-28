@@ -380,6 +380,8 @@ class DiaryEntry(Base):
     stress: Mapped[int | None] = mapped_column(Integer, nullable=True)
     # Hours slept the night before this day.
     sleep_hours: Mapped[float | None] = mapped_column(Float, nullable=True)
+    # Where the user was that day, when not in their usual city. The same on all its entries.
+    place: Mapped[str | None] = mapped_column(String(200), nullable=True)
     # Copied from the weather service once the day is over; it cannot be recomputed later.
     weather: Mapped[dict[str, object] | None] = mapped_column(JSON, nullable=True)
     created_at: Mapped[datetime] = mapped_column(

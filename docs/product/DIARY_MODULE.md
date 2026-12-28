@@ -37,8 +37,12 @@ and is never counted as zero.
 
 - **Outfit**: chosen on the entry and stored as the wardrobe's own schedule, so both always agree.
   Choosing another replaces the event the wardrobe made; the user's own events are never removed.
-- Events, training, food and weather are shown as recorded. Weather uses the city from
-  Settings → Wardrobe and is optional.
+- Events, training, food and weather are shown as recorded. Weather is optional and uses
+  the city from Settings → Wardrobe, unless the day has its own place.
+- **Where you were**: a small pin button beside the weather sets another town for a day spent
+  elsewhere; ChatGPT can set it too. It belongs to the day, so all its
+  entries share it. The weather line names the town that was found; add the country if it is the
+  wrong one. Empty means the usual city. Weather reaches back 92 days.
 
 ## Finding entries
 

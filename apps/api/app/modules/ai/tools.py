@@ -104,7 +104,8 @@ TOOLS = [
         "instead of date). text is plain text in the user's own words, first person and "
         "language; it is appended, never replaces. Ratings run from 1 to 5: mood, energy, "
         "focus, and stress where 5 is very stressed; sleep_hours is the night before. Only "
-        "include ratings the user actually gave or confirmed; leave the others out.",
+        "include ratings the user actually gave or confirmed; leave the others out. place is the "
+        "town they were in that day, for its weather, only when not in their usual city.",
         {
             "date": S,
             "entry_id": S,
@@ -114,6 +115,7 @@ TOOLS = [
                 for name in ("mood", "energy", "focus", "stress")
             },
             "sleep_hours": {"type": "number", "minimum": 0, "maximum": 24},
+            "place": S,
         },
         (),
         True,
@@ -1200,7 +1202,10 @@ async def undo(
         )
         if response.status_code >= 400:
             return _response_tuple(response)
-        body = {key: before[key] for key in ("mood", "energy", "focus", "stress", "sleep_hours")}
+        body = {
+            key: before[key]
+            for key in ("mood", "energy", "focus", "stress", "sleep_hours", "place")
+        }
         response = await _api("PATCH", f"/api/diary/{before['id']}", body, user_id)
         return _response_tuple(response)
     if tool == "update_event" and isinstance(before, dict):

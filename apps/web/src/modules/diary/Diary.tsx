@@ -60,6 +60,16 @@ export function Diary() {
     (!isValid(parseISO(view)) || view > isoDay(new Date()))
   )
     return <Navigate to="/diary" replace />
+  // Opened by its address: without a draft key the editor would be remounted,
+  // and lose the caret, when the draft becomes an entry.
+  if (view === 'new' && !draft?.draft)
+    return (
+      <Navigate
+        to="/diary/new"
+        replace
+        state={{ draft: location.key, date: diaryToday() }}
+      />
+    )
   const isEntry =
     !isMonth && !isDay && !['', 'patterns', 'goals'].includes(view)
 

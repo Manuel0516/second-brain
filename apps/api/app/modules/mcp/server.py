@@ -906,6 +906,7 @@ def create_server(
         run 1-5 for mood, energy, focus and stress (5 = very stressed); sleep_hours is the night
         before. For a check-in, first call get_diary_day, ask two to four short questions about
         the real day, one at a time, then ask for the ratings. Never guess a rating.
+        If the user says they were in another town that day, set place so its weather is right.
         To correct or shorten existing text use replace_note_content with the entry id, and to
         delete an entry use trash_note with it (restore_note brings it back)."""
         return await propose(

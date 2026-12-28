@@ -202,10 +202,10 @@ async def test_weather_is_stored_once_the_day_is_over(
         min_c=1, max_c=5, rain_mm=0, daylight_hours=7, sunshine_hours=2, weather_code=3
     )
 
-    async def available(_prefs: UserSettings) -> dict[date, diary.Weather]:
+    async def available(_prefs: UserSettings, _place: str | None) -> dict[date, diary.Weather]:
         return {yesterday: weather}
 
-    async def unavailable(_prefs: UserSettings) -> dict[date, diary.Weather]:
+    async def unavailable(_prefs: UserSettings, _place: str | None) -> dict[date, diary.Weather]:
         return {}
 
     url = f"/api/diary/day/{yesterday}"
@@ -214,6 +214,60 @@ async def test_weather_is_stored_once_the_day_is_over(
     assert (await client.get(f"{url}?weather=true", cookies=me)).json()["weather"]["max_c"] == 5
     monkeypatch.setattr(diary, "recent_weather", unavailable)
     assert (await client.get(url, cookies=me)).json()["weather"]["max_c"] == 5
+
+
+async def test_the_place_of_a_day_decides_its_weather(
+    client: AsyncClient, test_db_session: AsyncSession, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    user, me = await _user(client, test_db_session, "diary-place")
+    test_db_session.add(UserSettings(user_id=user.id, wardrobe_weather_city="Lund"))
+    await test_db_session.commit()
+    yesterday = datetime.now(UTC).date() - timedelta(days=1)
+    degrees = {None: 5, "Visby": 9}
+
+    async def weather(_prefs: UserSettings, place: str | None) -> dict[date, diary.Weather]:
+        found = diary.Weather(
+            place=place or "Lund",
+            min_c=1,
+            max_c=degrees[place],
+            rain_mm=0,
+            daylight_hours=7,
+            sunshine_hours=2,
+            weather_code=3,
+        )
+        return {yesterday: found}
+
+    async def locate(_client: object, name: str) -> dict[str, Any] | None:
+        return {"name": name} if name == "Visby" else None
+
+    monkeypatch.setattr(diary, "recent_weather", weather)
+    monkeypatch.setattr(diary, "locate", locate)
+
+    async def day() -> tuple[str | None, str, float]:
+        body = (await client.get(f"/api/diary/day/{yesterday}?weather=true", cookies=me)).json()
+        return body["place"], body["weather_city"], body["weather"]["max_c"]
+
+    first = await _make(client, me, date=str(yesterday), mood=3)
+    second = await _make(client, me, date=str(yesterday), text="Later")
+    assert await day() == (None, "Lund", 5)
+
+    # Saying it on one entry says it about the day, and replaces what was stored.
+    url = f"/api/diary/{first['id']}"
+    assert (await client.patch(url, json={"place": " Visby "}, cookies=me)).json()["mood"] == 3
+    assert await day() == ("Visby", "Lund", 9)
+    other = (await client.get(f"/api/diary/{second['id']}", cookies=me)).json()
+    third = await _make(client, me, date=str(yesterday), text="Even later")
+    assert other["place"] == third["place"] == "Visby"
+
+    # A place nobody knows changes nothing, and makes no entry.
+    assert (await client.patch(url, json={"place": "Xqz"}, cookies=me)).status_code == 422
+    refused = await client.post("/api/diary", json={"place": "Xqz"}, cookies=me)
+    assert refused.status_code == 422
+    assert len((await test_db_session.scalars(select(DiaryEntry))).all()) == 3
+    assert await day() == ("Visby", "Lund", 9)
+
+    assert (await client.patch(url, json={"place": ""}, cookies=me)).json()["place"] is None
+    assert await day() == (None, "Lund", 5)
 
 
 async def test_trash_hides_an_entry_and_restore_brings_it_all_back(

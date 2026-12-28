@@ -203,6 +203,7 @@ writes, rates or saves something. A day can have several, or none.
 | date | Date | The day it is about, in the user's timezone; "today" lasts until 04:00. |
 | mood / energy / focus / stress | Integer? | 1–5, checked in the API. Null = not rated. Stress 5 = very stressed. |
 | sleep_hours | Float? | Hours slept the night before that day. |
+| place | String(200)? | Town the user was in, if not their usual city. The same on all entries of a day. |
 | weather | JSON? | Copied from Open-Meteo once the day is over. |
 
 Events, training, food and outfits are not copied here: they are read from their own tables.
@@ -519,6 +520,7 @@ Per-day quick-log totals for water, vegetables, and fruit outside meals. One row
 | 042 | Database pages retired: `pages.type` 'database' becomes 'folder'; schema tables kept, unused |
 | 043 | `diary_entries` — ratings, sleep and weather per diary page |
 | 044 | `life_goals` — life goals by category, optionally linked to a fitness goal |
+| 045 | `diary_entries.place` — where the day was spent, for its weather |
 
 Always check `alembic current` before writing a new migration.
 

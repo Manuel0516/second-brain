@@ -115,12 +115,106 @@ function OutfitOfTheDay({
   )
 }
 
+/**
+ * The weather, with a small button for a day spent somewhere other than the
+ * usual city. An empty town goes back to that city.
+ */
+function WeatherOfTheDay({
+  day,
+  onPlace,
+}: {
+  day: DiaryDay
+  onPlace: (place: string) => Promise<void>
+}) {
+  const { weather, weather_city: usual } = day
+  const place = day.place ?? ''
+  const [draft, setDraft] = useState<string | null>(null)
+  const [error, setError] = useState('')
+  const close = () => {
+    setDraft(null)
+    setError('')
+  }
+  const commit = async () => {
+    const next = draft?.trim() ?? place
+    try {
+      if (next !== place) await onPlace(next)
+      close()
+    } catch (reason) {
+      // Stays open, to correct the town.
+      setError(
+        reason instanceof Error ? reason.message : 'Could not save that.',
+      )
+    }
+  }
+  if (draft !== null)
+    return (
+      <>
+        <input
+          className="input diary-place"
+          aria-label="Where you were"
+          placeholder={usual || 'Town you were in'}
+          // eslint-disable-next-line jsx-a11y/no-autofocus -- opened by its button
+          autoFocus
+          maxLength={200}
+          value={draft}
+          onChange={(event) => setDraft(event.target.value)}
+          onBlur={() => void commit()}
+          onKeyDown={(event) => {
+            if (event.key === 'Enter') event.currentTarget.blur()
+            if (event.key === 'Escape') close()
+          }}
+        />
+        {error && <p role="alert">{error}</p>}
+      </>
+    )
+  return (
+    <div className="diary-weather">
+      <span>
+        {weather
+          ? [
+              weather.place || place || usual,
+              `${Math.round(weather.min_c)}–${Math.round(weather.max_c)} °C`,
+              `${weather.sunshine_hours} h sun`,
+              `${weather.rain_mm} mm rain`,
+            ].join(' · ')
+          : place ||
+            usual || (
+              <Link to="/settings/wardrobe">Set your city to include it</Link>
+            )}
+      </span>
+      <button
+        type="button"
+        aria-label="Change where you were"
+        title="Change where you were"
+        onClick={() => setDraft(place)}
+      >
+        <svg
+          width="13"
+          height="13"
+          viewBox="0 0 20 20"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.6"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          aria-hidden="true"
+        >
+          <path d="M10 17.5s5.5-5 5.5-9a5.5 5.5 0 00-11 0c0 4 5.5 9 5.5 9z" />
+          <circle cx="10" cy="8.5" r="1.8" />
+        </svg>
+      </button>
+    </div>
+  )
+}
+
 function Observed({
   day,
   onDay,
+  onPlace,
 }: {
   day: DiaryDay
   onDay: (day: DiaryDay) => void
+  onPlace: (place: string) => Promise<void>
 }) {
   const seen = day.observations
   const { settings } = useSettings()
@@ -164,18 +258,10 @@ function Observed({
         .join(' · '),
     ])
   if (food.length) rows.push(['Food', food.join(' · ')])
-  if (day.weather)
-    rows.push([
-      'Weather',
-      `${Math.round(day.weather.min_c)}–${Math.round(day.weather.max_c)} °C · ${day.weather.sunshine_hours} h sun · ${day.weather.rain_mm} mm rain`,
-    ])
-  else if (!day.weather_city_set)
-    rows.push([
-      'Weather',
-      <Link key="city" to="/settings/wardrobe">
-        Set your city to include it
-      </Link>,
-    ])
+  rows.push([
+    'Weather',
+    <WeatherOfTheDay key="weather" day={day} onPlace={onPlace} />,
+  ])
   return (
     <Card className="diary-observed" animate={false}>
       <div className="cal-card-head">
@@ -192,6 +278,10 @@ function Observed({
     </Card>
   )
 }
+
+/** Weather already on screen, while it is still about the same town. */
+const sameTown = (current: DiaryDay | null, next: DiaryDay) =>
+  current?.place === next.place ? (current?.weather ?? null) : null
 
 function SleepField({
   value,
@@ -343,11 +433,11 @@ export function EntryView({
       const found = await diaryApi.day(date)
       setDay((current) => ({
         ...found,
-        weather: found.weather ?? current?.weather ?? null,
+        weather: found.weather ?? sameTown(current, found),
       }))
-      if (found.weather || !found.weather_city_set) return
-      const { weather } = await diaryApi.day(date, true)
-      setDay((current) => current && { ...current, weather })
+      if (found.weather || !(found.place ?? found.weather_city)) return
+      const { place, weather } = await diaryApi.day(date, true)
+      setDay((current) => current && { ...current, place, weather })
     } catch {
       setError('Could not load what happened that day.')
     }
@@ -461,6 +551,12 @@ export function EntryView({
           )
         },
       )
+  }
+
+  const choosePlace = async (place: string) => {
+    if (!date) return
+    await diaryApi.patch(await ensureEntry(), { place })
+    setDay(await diaryApi.day(date, true))
   }
 
   const remove = async () => {
@@ -608,8 +704,9 @@ export function EntryView({
         {day && (
           <Observed
             day={day}
+            onPlace={choosePlace}
             onDay={(next) =>
-              setDay({ ...next, weather: next.weather ?? day.weather })
+              setDay({ ...next, weather: next.weather ?? sameTown(day, next) })
             }
           />
         )}

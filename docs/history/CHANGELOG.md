@@ -7,6 +7,7 @@ Entries are numbered sequentially. Add new entries at the top.
 
 | #                                                                       | Title                                                                                                  | Date       | Status                     |
 | ----------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ | ---------- | -------------------------- |
+| [0292](0292-diary-place.md) | Diary: choose where you were, for the day's weather | 2026-12-29 | accepted |
 | [0291](0291-chatgpt-life-goals-and-touch-sizes.md) | ChatGPT manages life goals and edits diary entries; diary sizes on phones | 2026-12-28 | accepted |
 | [0290](0290-goals.md) | Goals: life goals by category, linked with Fitness | 2026-12-28 | accepted |
 | [0289](0289-diary.md) | Diary: entries, outfit of the day, evening check-in, and pattern discovery | 2026-12-28 | accepted |

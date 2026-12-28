@@ -62,6 +62,13 @@ class EntryPatch(BaseModel):
     sleep_hours: float | None = Field(
         default=None, ge=0, le=24, description="Hours slept the night before this day"
     )
+    place: str | None = Field(
+        default=None,
+        max_length=200,
+        description="Town the user was in that day, for its weather, e.g. Visby or "
+        "'Visby, Sweden'. Applies to the whole day. Only when it was not their usual city; "
+        "null goes back to that",
+    )
     text: str | None = Field(
         default=None,
         max_length=20_000,
@@ -80,6 +87,8 @@ class OutfitChoice(BaseModel):
 
 
 class Weather(BaseModel):
+    # The town that was found, so a wrong match shows.
+    place: str = ""
     min_c: float
     max_c: float
     rain_mm: float
@@ -126,6 +135,7 @@ class EntrySummary(BaseModel):
     focus: int | None
     stress: int | None
     sleep_hours: float | None
+    place: str | None
     excerpt: str
 
 
@@ -142,7 +152,9 @@ class DayResponse(BaseModel):
     entries: list[DayEntry]
     observations: Observations
     weather: Weather | None = None
-    weather_city_set: bool = False
+    # Where the user was; null means their usual city, weather_city.
+    place: str | None = None
+    weather_city: str = ""
 
 
 class FindingResponse(BaseModel):
@@ -340,9 +352,9 @@ async def observe(
 _weather_cache: dict[tuple[str, str], tuple[dt.datetime, dict[dt.date, Weather]]] = {}
 
 
-async def recent_weather(prefs: UserSettings) -> dict[dt.date, Weather]:
-    """Weather for the last three months at the user's city; empty when unavailable."""
-    city = prefs.wardrobe_weather_city.strip()
+async def recent_weather(prefs: UserSettings, place: str | None = None) -> dict[dt.date, Weather]:
+    """Weather for the last three months at a place, or the user's city; empty when unavailable."""
+    city = place or prefs.wardrobe_weather_city.strip()
     if not city:
         return {}
     key = (city, prefs.timezone)
@@ -353,14 +365,14 @@ async def recent_weather(prefs: UserSettings) -> dict[dt.date, Weather]:
     result: dict[dt.date, Weather] = {}
     try:
         async with httpx.AsyncClient(timeout=6, follow_redirects=False) as client:
-            place = await locate(client, city)
-            if place is None:
+            found = await locate(client, city)
+            if found is None:
                 return {}
             response = await client.get(
                 "https://api.open-meteo.com/v1/forecast",
                 params={
-                    "latitude": place["latitude"],
-                    "longitude": place["longitude"],
+                    "latitude": found["latitude"],
+                    "longitude": found["longitude"],
                     "timezone": prefs.timezone,
                     "past_days": WEATHER_HISTORY_DAYS,
                     "forecast_days": 1,
@@ -377,6 +389,7 @@ async def recent_weather(prefs: UserSettings) -> dict[dt.date, Weather]:
             if None in values.values():
                 continue
             result[dt.date.fromisoformat(day)] = Weather(
+                place=", ".join(filter(None, (found["name"], found.get("country")))),
                 min_c=values["temperature_2m_min"],
                 max_c=values["temperature_2m_max"],
                 rain_mm=values["precipitation_sum"],
@@ -398,14 +411,29 @@ async def _keep_weather(
     known = {row.date: Weather.model_validate(row.weather) for row in rows if row.weather}
     oldest = today - dt.timedelta(days=WEATHER_HISTORY_DAYS)
     missing = [row for row in rows if not row.weather and row.date >= oldest]
-    if missing and (recent := await recent_weather(prefs)):
+    for place in {row.place for row in missing}:
+        recent = await recent_weather(prefs, place)
         for row in missing:
-            if row.date in recent:
+            if row.place == place and row.date in recent:
                 known[row.date] = recent[row.date]
                 if row.date < today:
                     row.weather = recent[row.date].model_dump()
+    if missing:
         await session.commit()
     return known
+
+
+async def _check_place(place: str | None) -> str | None:
+    """Refuse a place the weather service does not know, while the user can still correct it."""
+    if not (place := (place or "").strip()):
+        return None
+    try:
+        async with httpx.AsyncClient(timeout=6, follow_redirects=False) as client:
+            if await locate(client, place) is None:
+                raise HTTPException(422, "Place not found. Try the town and country")
+    except (httpx.HTTPError, ValueError):
+        logger.warning("Place could not be checked")
+    return place
 
 
 # ── Routes ───────────────────────────────────────────────────────────
@@ -436,6 +464,7 @@ def _entry_response(entry: DiaryEntry, page: Page) -> EntryResponse:
         focus=entry.focus,
         stress=entry.stress,
         sleep_hours=entry.sleep_hours,
+        place=entry.place,
         excerpt=_excerpt(text),
         text=text,
         content=page.content,
@@ -475,9 +504,13 @@ async def create_entry(
         type="diary",
         content={"type": "doc", "content": []},
     )
+    # Another entry about the day may already say where it was spent.
+    known = next((e.place for e, _ in await _entries(user, session, day, day) if e.place), None)
+    if data.place:
+        await _check_place(data.place)
     session.add(page)
     await session.flush()
-    session.add(DiaryEntry(page_id=page.id, user_id=user.id, date=day))
+    session.add(DiaryEntry(page_id=page.id, user_id=user.id, date=day, place=known))
     await session.commit()
     patch = EntryPatch(**data.model_dump(exclude={"date"}, exclude_unset=True))
     return await patch_entry(UUID(page.id), patch, user, session)
@@ -582,7 +615,8 @@ async def get_day(
         entries=[DayEntry(**dict(_entry_response(entry, page))) for entry, page in rows],
         observations=(await observe(user, date, date, zone, session))[date],
         weather=found,
-        weather_city_set=bool(prefs.wardrobe_weather_city.strip()),
+        place=next((entry.place for entry, _ in rows if entry.place), None),
+        weather_city=prefs.wardrobe_weather_city.strip(),
     )
 
 
@@ -652,10 +686,17 @@ async def patch_entry(
     user: User = Depends(get_current_user),
     session: AsyncSession = Depends(get_async_session),
 ) -> EntryResponse:
-    """Set ratings (null clears one) and/or add text to the end. Deleting is deleting the page."""
+    """Set ratings or the place (null clears one) and/or add text to the end.
+    Deleting is deleting the page."""
     entry, _ = await _entry(entry_id, user, session)
-    for name in data.model_fields_set - {"text"}:
+    for name in data.model_fields_set - {"text", "place"}:
         setattr(entry, name, getattr(data, name))
+    if "place" in data.model_fields_set:
+        place = await _check_place(data.place)
+        for other, _ in await _entries(user, session, entry.date, entry.date):
+            if other.place != place:
+                other.place = place
+                other.weather = None  # It was another town's.
     await session.commit()
     blocks: list[dict[str, object]] = [
         {"type": "paragraph", "content": [{"type": "text", "text": line.strip()}]}

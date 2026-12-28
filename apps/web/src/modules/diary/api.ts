@@ -38,6 +38,8 @@ export interface Observations {
 }
 
 export interface Weather {
+  /** The town it was found for; empty on days stored before that was kept. */
+  place: string
   min_c: number
   max_c: number
   rain_mm: number
@@ -53,7 +55,9 @@ export interface DiaryDay {
   date: string
   observations: Observations
   weather: Weather | null
-  weather_city_set: boolean
+  /** Where the user was, if not in their usual city. */
+  place: string | null
+  weather_city: string
 }
 
 export interface Finding {
@@ -79,7 +83,7 @@ export interface Patterns {
 
 export type EntryPatch = Partial<
   Pick<EntrySummary, 'mood' | 'energy' | 'focus' | 'stress' | 'sleep_hours'>
->
+> & { place?: string }
 
 async function json<T>(response: Response): Promise<T> {
   if (!response.ok)

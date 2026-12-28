@@ -49,7 +49,8 @@ const SUIT = { id: 'suit', name: 'Suit', garments: ['Blue jacket'] }
 const day = (outfits: object[] = []) => ({
   date: '2026-03-10',
   weather: null,
-  weather_city_set: false,
+  place: null as string | null,
+  weather_city: '',
   observations: {
     events: [],
     busy_hours: 0,
@@ -183,6 +184,64 @@ test('reflecting with AI tells the assistant which one', async () => {
   )
   expect(asked.mock.calls[0][0]).toMatch(/2026-03-10.*my entry a\./)
   stop()
+})
+
+test('a draft opened by its address keeps its editor when it is saved', async () => {
+  open('/diary/new')
+  const text = await screen.findByLabelText('Diary entry')
+  fireEvent.click(within(group('Mood')).getByRole('radio', { name: '4' }))
+  await waitFor(() => expect(writes()).toHaveLength(2))
+  await waitFor(() => expect(mocked).toHaveBeenCalledWith('/api/diary/new-id'))
+  expect(screen.getByLabelText('Diary entry')).toBe(text)
+})
+
+test('the place of a day is saved and its weather shown', async () => {
+  const base = mocked.getMockImplementation()!
+  let place: string | null = null
+  mocked.mockImplementation(async (url, init) => {
+    const path = String(url)
+    if (init?.method === 'PATCH') {
+      const input = JSON.parse(String(init.body))
+      if (input.place === 'Xqz')
+        return Response.json({ detail: 'Place not found.' }, { status: 422 })
+      place = input.place
+    }
+    if (path.startsWith('/api/diary/day/'))
+      return Response.json({
+        ...day(),
+        place,
+        weather_city: 'Lund',
+        weather: {
+          place: `${place ?? 'Lund'}, Sweden`,
+          min_c: 1,
+          max_c: 5,
+          rain_mm: 0,
+          daylight_hours: 6,
+          sunshine_hours: 2,
+        },
+      })
+    return base(url, init)
+  })
+  open('/diary/a')
+  expect(await screen.findByText(/^Lund, Sweden · 1–5 °C/)).toBeInTheDocument()
+  const type = (value: string) => {
+    const field = screen.getByLabelText('Where you were')
+    expect(field).toHaveAttribute('placeholder', 'Lund')
+    fireEvent.change(field, { target: { value } })
+    fireEvent.blur(field)
+  }
+  expect(screen.queryByLabelText('Where you were')).not.toBeInTheDocument()
+  fireEvent.click(screen.getByRole('button', { name: 'Change where you were' }))
+  type('Xqz')
+  expect(await screen.findByRole('alert')).toHaveTextContent('Place not found')
+  type('Visby')
+  expect(await screen.findByText(/^Visby, Sweden/)).toBeInTheDocument()
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  expect(writes().at(-1)).toEqual([
+    'PATCH',
+    '/api/diary/a',
+    JSON.stringify({ place: 'Visby' }),
+  ])
 })
 
 test('entries saved elsewhere appear when coming back', async () => {
