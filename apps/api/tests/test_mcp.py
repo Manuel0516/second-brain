@@ -10,6 +10,7 @@ from httpx import ASGITransport, AsyncClient
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 
+from app import storage
 from app.config import Settings
 from app.models import (
     AIAction,
@@ -125,7 +126,7 @@ async def test_initialization_and_discovery(mcp_client: AsyncClient) -> None:
     assert result["result"]["serverInfo"]["name"] == "Second Brain"
     tools = (await rpc(mcp_client, "tools/list"))["result"]["tools"]
     names = {tool["name"] for tool in tools}
-    assert len(names) == 88
+    assert len(names) == 90
     assert {"create_memory", "get_daily_plan", "get_grocery_list", "log_workout_session"} <= names
     for tool in tools:
         assert tool["description"]
@@ -703,7 +704,7 @@ async def test_official_sdk_client_can_initialize_list_and_call(mcp_client: Asyn
         async with ClientSession(streams[0], streams[1]) as session:
             initialized = await session.initialize()
             assert initialized.serverInfo.name == "Second Brain"
-            assert len((await session.list_tools()).tools) == 88
+            assert len((await session.list_tools()).tools) == 90
             result = await session.call_tool("get_grocery_list", {})
             assert not result.isError
             assert result.structuredContent is not None
@@ -1305,3 +1306,41 @@ async def test_life_goals_can_be_managed(
     mcp_client.headers["Authorization"] = "Bearer " + await bearer("brain:read brain:write")
     assert (await call(mcp_client, "get_life_goals"))["isError"]
     assert (await call(mcp_client, "create_life_goal", {"goal": goal}))["isError"]
+
+
+@pytest.mark.anyio
+async def test_garment_photo_roundtrip(
+    mcp_client: AsyncClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    objects: dict[tuple[str, str], tuple[bytes, str]] = {}
+
+    def upload(owner: str, key: str, raw: bytes, mime: str) -> str:
+        objects[owner, key] = raw, mime
+        return key
+
+    monkeypatch.setattr(storage, "upload", upload)
+    monkeypatch.setattr(storage, "download", lambda owner, key: objects[owner, key])
+    await data(mcp_client, "create_garment", {"garment": {"name": "Test", "category": "Hoodies"}})
+    item = (await data(mcp_client, "list_garments"))["garments"][0]
+    target = {"id": item["id"]}
+    get, put = "get_garment_photo", "replace_garment_photo"
+    assert (await call(mcp_client, get, target))["isError"]
+    png = (
+        "iVBORw0KGgoAAAANSUhEUgAAAAwAAAAKAQMAAAC64i25AAAAA1BMVEUAAACnej3a"
+        "AAAAC0lEQVR4nGNgwAcAAB4AAfb96ZYAAAAASUVORK5CYII="
+    )
+    args = {**target, "expected_photo_file_id": None, "png_base64": png}
+    assert (await call(mcp_client, put, {**args, "png_base64": "AAAA"}))["isError"]
+    first = (await data(mcp_client, put, args))["photo_file_id"]
+    result = await call(mcp_client, get, target)
+    assert result["content"][0]["type"] == "image"
+    assert result["content"][0]["data"] == png
+    assert result["structuredContent"]["data"]["photo_file_id"] == first
+    assert (await call(mcp_client, put, args))["structuredContent"]["error"] == "conflict"
+    second = await data(mcp_client, put, {**args, "expected_photo_file_id": first})
+    assert second["previous_photo_file_id"] == first
+    assert len(objects) == 2
+    assert (await data(mcp_client, "list_garments"))["garments"][0] == {
+        **item,
+        "photo_file_id": second["photo_file_id"],
+    }
