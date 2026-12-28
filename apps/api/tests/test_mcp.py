@@ -1,5 +1,7 @@
 """Exercise the real MCP HTTP transport and application approval boundary."""
 
+import base64
+import zlib
 from collections.abc import AsyncIterator, Awaitable, Callable
 from datetime import UTC, datetime
 from typing import Any
@@ -1329,6 +1331,11 @@ async def test_garment_photo_roundtrip(
         "iVBORw0KGgoAAAANSUhEUgAAAAwAAAAKAQMAAAC64i25AAAAA1BMVEUAAACnej3a"
         "AAAAC0lEQVR4nGNgwAcAAB4AAfb96ZYAAAAASUVORK5CYII="
     )
+    # Insert a valid PNG text chunk to exercise the old 256 KiB transport ceiling.
+    raw = base64.b64decode(png)
+    chunk = b"tEXtComment\x00" + b"x" * (256 * 1024)
+    framed = (len(chunk) - 4).to_bytes(4, "big") + chunk + zlib.crc32(chunk).to_bytes(4, "big")
+    png = base64.b64encode(raw[:-12] + framed + raw[-12:]).decode("ascii")
     args = {**target, "expected_photo_file_id": None, "png_base64": png}
     assert (await call(mcp_client, put, {**args, "png_base64": "AAAA"}))["isError"]
     first = (await data(mcp_client, put, args))["photo_file_id"]
