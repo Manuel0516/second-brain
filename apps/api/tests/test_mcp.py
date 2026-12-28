@@ -125,7 +125,7 @@ async def test_initialization_and_discovery(mcp_client: AsyncClient) -> None:
     assert result["result"]["serverInfo"]["name"] == "Second Brain"
     tools = (await rpc(mcp_client, "tools/list"))["result"]["tools"]
     names = {tool["name"] for tool in tools}
-    assert len(names) == 84
+    assert len(names) == 88
     assert {"create_memory", "get_daily_plan", "get_grocery_list", "log_workout_session"} <= names
     for tool in tools:
         assert tool["description"]
@@ -703,7 +703,7 @@ async def test_official_sdk_client_can_initialize_list_and_call(mcp_client: Asyn
         async with ClientSession(streams[0], streams[1]) as session:
             initialized = await session.initialize()
             assert initialized.serverInfo.name == "Second Brain"
-            assert len((await session.list_tools()).tools) == 84
+            assert len((await session.list_tools()).tools) == 88
             result = await session.call_tool("get_grocery_list", {})
             assert not result.isError
             assert result.structuredContent is not None
@@ -1250,3 +1250,58 @@ async def test_calendar_setup_and_sharing(
     )
     await approve(client, test_user, await data(mcp_client, "delete_calendar", {"id": cal["id"]}))
     assert await data(mcp_client, "list_calendars") == []
+
+
+@pytest.mark.anyio
+async def test_diary_entries_can_be_written_rewritten_deleted_and_restored(
+    mcp_client: AsyncClient, client: AsyncClient, test_user: User
+) -> None:
+    day = {"day": "2026-03-10"}
+    saved = await data(
+        mcp_client, "save_diary_entry", {**day, "changes": {"mood": 4, "text": "Long ramble."}}
+    )
+    assert saved["status"] == "applied"
+    [entry] = (await data(mcp_client, "get_diary_day", day))["entries"]
+    assert (entry["mood"], entry["text"]) == (4, "Long ramble.")
+
+    rewrite = await data(
+        mcp_client, "replace_note_content", {"id": entry["id"], "content": "Short and clear."}
+    )
+    assert rewrite["status"] == "pending_confirmation"
+    await approve(client, test_user, rewrite)
+    [entry] = (await data(mcp_client, "get_diary_day", day))["entries"]
+    assert (entry["mood"], entry["text"]) == (4, "Short and clear.")
+
+    await approve(client, test_user, await data(mcp_client, "trash_note", {"id": entry["id"]}))
+    assert (await data(mcp_client, "get_diary_day", day))["entries"] == []
+    await approve(client, test_user, await data(mcp_client, "restore_note", {"id": entry["id"]}))
+    assert (await data(mcp_client, "get_diary_day", day))["entries"] == [entry]
+
+
+@pytest.mark.anyio
+async def test_life_goals_can_be_managed(
+    mcp_client: AsyncClient, client: AsyncClient, test_user: User, bearer: Bearer
+) -> None:
+    goal = {"title": "Learn Swedish", "category": "Languages"}
+    assert (await data(mcp_client, "create_life_goal", {"goal": goal}))["status"] == "applied"
+    [made] = (await data(mcp_client, "get_life_goals"))["goals"]
+    assert (made["title"], made["category"], made["achieved_on"]) == (*goal.values(), None)
+
+    for changes in ({"note": "Podcasts", "achieved_on": "2026-12-28"}, {"achieved_on": None}):
+        args = {"id": made["id"], "changes": changes}
+        assert (await data(mcp_client, "update_life_goal", args))["status"] == "applied"
+        made.update(changes)
+        assert (await data(mcp_client, "get_life_goals"))["goals"] == [made]
+    assert (await call(mcp_client, "update_life_goal", {"id": made["id"], "changes": {}}))[
+        "isError"
+    ]
+
+    proposal = await data(mcp_client, "delete_life_goal", {"id": made["id"]})
+    assert proposal["status"] == "pending_confirmation"
+    assert len((await data(mcp_client, "get_life_goals"))["goals"]) == 1
+    await approve(client, test_user, proposal)
+    assert (await data(mcp_client, "get_life_goals"))["goals"] == []
+
+    mcp_client.headers["Authorization"] = "Bearer " + await bearer("brain:read brain:write")
+    assert (await call(mcp_client, "get_life_goals"))["isError"]
+    assert (await call(mcp_client, "create_life_goal", {"goal": goal}))["isError"]

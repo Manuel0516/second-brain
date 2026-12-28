@@ -44,9 +44,10 @@ and proposed activity overlaps in Europe/Stockholm.
 | Fitness proposals | `log_workout_session`, `update_workout_session` | `fitness:write` |
 | Notes reads | `search_notes`, `get_note` | `brain:read` |
 | Notes proposals | `create_note`, `update_note`, `append_to_note`, `replace_note_content`, `trash_note`, `restore_note` | `brain:write` |
-| Notes/link/database reads | `list_trashed_notes`, `get_links`, `get_database_schema` | `brain:read` (meal/workout links need `fitness:read`) |
-| Link and database proposals | `create_link`, `delete_link`, `create/update/delete_database_property`, `create/update/delete_database_view` | `brain:write` (meal/workout links need `fitness:write`) |
+| Notes/link reads | `list_trashed_notes`, `get_links` | `brain:read` (meal/workout links need `fitness:read`) |
+| Link proposals | `create_link`, `delete_link` | `brain:write` (meal/workout links need `fitness:write`) |
 | Diary | `get_diary_day`, `get_diary_patterns`, `save_diary_entry` | `fitness:read` / `fitness:write` |
+| Life goals | `get_life_goals`, `create_life_goal`, `update_life_goal`, `delete_life_goal` | `fitness:read` / `fitness:write` |
 | Fitness management reads | `get_fitness_goals`, `get_body_metrics` | `fitness:read` |
 | Fitness management proposals | `create/update/delete_exercise`, `create/update/delete_fitness_goal`, `log/update/delete_body_metric`, `add/update/delete_workout_set`, `delete_workout_session` | `fitness:write` |
 | Calendar setup proposals | `create_calendar`, `update_calendar`, `delete_calendar`, `share_calendar`, `update_calendar_share`, `unshare_calendar` | `brain:write` |
@@ -66,6 +67,10 @@ scopes. `create_calendar_event` and `update_calendar_event` accept `icon` (one e
 calendar color. `create_calendar_event` also accepts `workout_type`/`meal_type` to plan a linked
 workout or meal; that requires `fitness:write`. Garment photos must be added in the
 app. Delete, trash, unshare and whole-note replacement proposals are flagged high risk.
+
+Diary entries are notes, so `replace_note_content`, `trash_note` and `restore_note` also take an
+entry id from `get_diary_day` (`brain:write`). Life goals share the diary's scopes and are separate
+from fitness goals.
 
 Every MCP datetime must carry an explicit UTC offset, including inside app models.
 Approval marks the action executed in the same transaction as the change, so a change

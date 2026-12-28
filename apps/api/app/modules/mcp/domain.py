@@ -19,7 +19,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.models import AIAction, AIConversation, AIMemory, AIMessage, Page, SetEntry, User
 from app.modules.ai import memory, search
 from app.modules.mcp import schemas as s
-from app.routes import calendar, diary, fitness, food, notes, wardrobe
+from app.routes import calendar, diary, fitness, food, goals, notes, wardrobe
 
 STOCKHOLM = ZoneInfo("Europe/Stockholm")
 JSON = dict[str, Any]
@@ -570,6 +570,11 @@ APP_WRITES: dict[str, Write] = {
     "create_link": lambda p, db, u: _out(notes.LinkResponse, notes.create_link(p.link, u, db)),
     "delete_link": lambda p, db, u: removed(p.id, notes.delete_link(str(p.id), u, db)),
     "save_diary_entry": save_diary_entry,
+    "create_life_goal": lambda p, db, u: _out(goals.GoalResponse, goals.create_goal(p.goal, u, db)),
+    "update_life_goal": lambda p, db, u: _out(
+        goals.GoalResponse, goals.update_goal(p.id, p.changes, u, db)
+    ),
+    "delete_life_goal": lambda p, db, u: removed(p.id, goals.delete_goal(p.id, u, db)),
     "create_exercise": lambda p, db, u: _out(
         fitness.ExerciseResponse, fitness.create_exercise(p.exercise, u, db)
     ),

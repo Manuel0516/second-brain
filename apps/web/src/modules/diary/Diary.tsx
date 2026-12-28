@@ -102,8 +102,9 @@ export function Diary() {
         />
       }
       action={
-        view !== 'goals' && (
-          <button type="button" className="btn primary" onClick={write}>
+        view !== 'goals' &&
+        view !== 'new' && (
+          <button type="button" className="btn primary sm" onClick={write}>
             New entry
           </button>
         )

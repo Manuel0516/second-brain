@@ -65,6 +65,8 @@ it with a prompt, the other tells the open page to reload after a turn.
 - **Stricter or looser patterns**: `MIN_DAYS`, `MIN_RHO`, `MIN_WORN_DAYS`, `FALSE_DISCOVERY_RATE`. The noise test
   in `test_diary.py` must keep passing.
 - **Dictation language** is the browser's (`navigator.language`) in `DictateButton.tsx`.
+- **Touch sizes**: buttons look the same as in other modules; `::after` in `diary.css` extends the
+  area that reacts to 44px. Do not enlarge the buttons themselves, it only shows on real phones.
 - **Check-in style**: the `diary-check-in` skill is copied to each user once. Later changes to the
   starter text only reach new users; existing ones edit it in the assistant's settings.
 - **Weather** reaches back 92 days; older days without stored weather stay without it.

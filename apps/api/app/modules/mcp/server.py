@@ -24,7 +24,7 @@ from app.modules.ai import search
 from app.modules.mcp import domain as d
 from app.modules.mcp import schemas as s
 from app.modules.mcp.auth import SCOPES, Provider
-from app.routes import calendar, diary, fitness, food, notes, wardrobe
+from app.routes import calendar, diary, fitness, food, goals, notes, wardrobe
 from app.routes import calendar as calendar_routes
 from mcp.server.auth.middleware.auth_context import get_access_token
 from mcp.server.auth.routes import build_resource_metadata_url
@@ -55,6 +55,8 @@ def create_server(
         "create a proposal the user must approve in Second Brain; never claim one was applied. "
         "Notes can hold native checklists: replace_note_content accepts editor JSON "
         "(taskList > taskItem{checked} > paragraph). "
+        "Diary entries are notes too: an entry id from get_diary_day works with "
+        "replace_note_content to rewrite its text and with trash_note to delete it. "
         "Use Europe/Stockholm for dates. Dedicated health tools require fitness scopes.",
         streamable_http_path="/api/mcp",
         stateless_http=True,
@@ -697,12 +699,12 @@ def create_server(
         orderedList, listItem, taskList, taskItem{checked}, blockquote, codeBlock,
         horizontalRule, hardBreak and text nodes (marks: bold, italic, strike, code,
         underline, link). Read the note first to keep its formatting.
-        Prefer append_to_note when adding information."""
+        Prefer append_to_note when adding information. Also rewrites a diary entry, by its id."""
         return await propose("replace_note_content", s.NoteText(id=id, content=content))
 
     @tool("trash_note", "brain:write", write=True, destructive=True)
     async def trash_note(id: UUID) -> JSON:
-        """Propose moving a note and its sub-pages to the trash (restorable)."""
+        """Propose moving a note and its sub-pages, or a diary entry, to the trash (restorable)."""
         return await propose("trash_note", s.Identifier(id=id))
 
     @tool("list_trashed_notes")
@@ -792,12 +794,47 @@ def create_server(
         entry_id. text is plain, first person, in the user's own words, and is appended. Ratings
         run 1-5 for mood, energy, focus and stress (5 = very stressed); sleep_hours is the night
         before. For a check-in, first call get_diary_day, ask two to four short questions about
-        the real day, one at a time, then ask for the ratings. Never guess a rating."""
+        the real day, one at a time, then ask for the ratings. Never guess a rating.
+        To correct or shorten existing text use replace_note_content with the entry id, and to
+        delete an entry use trash_note with it (restore_note brings it back)."""
         return await propose(
             "save_diary_entry",
             s.DiaryEntry(day=day, entry_id=entry_id, changes=changes),
             "fitness:write",
         )
+
+    # Life goals (part of the diary, so they share its scopes)
+    @tool("get_life_goals", "fitness:read")
+    async def get_life_goals() -> JSON:
+        """Read the user's life goals and resolutions, open and achieved (achieved_on is set), with
+        their category, note and date. fitness_goal_id points into fitness_goals, which holds the
+        live progress of the measurable ones."""
+
+        async def read(db: AsyncSession, user: User) -> JSON:
+            return d.dumped(await goals.list_goals(user, db))
+
+        return await run("fitness:read", read)
+
+    @tool("create_life_goal", "fitness:write", write=True)
+    async def create_life_goal(goal: goals.GoalCreate) -> JSON:
+        """Add a life goal of any kind, e.g. "Learn Swedish" or "Build a NAS". Call get_life_goals
+        first to avoid duplicates and reuse its categories. note (why or how), target_date and
+        fitness_goal_id (from get_life_goals) are optional; only set what the user said."""
+        return await propose("create_life_goal", s.LifeGoalCreate(goal=goal), "fitness:write")
+
+    @tool("update_life_goal", "fitness:write", write=True)
+    async def update_life_goal(id: UUID, changes: goals.GoalPatch) -> JSON:
+        """Change a life goal. Set achieved_on to a date to check it off, or to null to reopen it.
+        note replaces the old note, so read it first to add to it."""
+        return await propose(
+            "update_life_goal", s.LifeGoalUpdate(id=id, changes=changes), "fitness:write"
+        )
+
+    @tool("delete_life_goal", "fitness:write", write=True, destructive=True)
+    async def delete_life_goal(id: UUID) -> JSON:
+        """Propose permanently deleting a life goal. For one that was reached, set achieved_on with
+        update_life_goal instead."""
+        return await propose("delete_life_goal", s.Identifier(id=id), "fitness:write")
 
     # Fitness management
     @tool("create_exercise", "fitness:write", write=True)

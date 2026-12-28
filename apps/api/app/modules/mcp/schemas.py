@@ -6,7 +6,7 @@ from uuid import UUID
 
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, model_validator
 
-from app.routes import calendar, diary, fitness, notes
+from app.routes import calendar, diary, fitness, goals, notes
 
 Text = Annotated[str, Field(min_length=1, max_length=10_000)]
 Title = Annotated[str, Field(min_length=1, max_length=255)]
@@ -466,6 +466,15 @@ class DiaryEntry(AppChanges):
     changes: diary.EntryPatch
 
 
+class LifeGoalCreate(Input):
+    goal: goals.GoalCreate
+
+
+class LifeGoalUpdate(AppChanges):
+    id: UUID
+    changes: goals.GoalPatch
+
+
 # Calendar setup
 class CalendarCreate(Input):
     calendar: calendar.CalendarWrite
@@ -507,6 +516,7 @@ DESTRUCTIVE = {
     "delete_body_metric",
     "delete_workout_set",
     "delete_workout_session",
+    "delete_life_goal",
     "delete_calendar",
     "unshare_calendar",
 }
@@ -533,6 +543,9 @@ HEALTH = {
     "delete_workout_set",
     "delete_workout_session",
     "save_diary_entry",
+    "create_life_goal",
+    "update_life_goal",
+    "delete_life_goal",
 }
 
 WRITE_INPUTS: dict[str, type[Input]] = {
@@ -571,6 +584,9 @@ WRITE_INPUTS: dict[str, type[Input]] = {
     "create_link": LinkCreate,
     "delete_link": Identifier,
     "save_diary_entry": DiaryEntry,
+    "create_life_goal": LifeGoalCreate,
+    "update_life_goal": LifeGoalUpdate,
+    "delete_life_goal": Identifier,
     "create_exercise": ExerciseCreate,
     "update_exercise": ExerciseUpdate,
     "delete_exercise": Identifier,

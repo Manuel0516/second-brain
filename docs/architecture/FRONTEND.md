@@ -21,6 +21,7 @@ apps/web/src/
     calendar/          — event grid, sidebar, editor, time logic
     notes/             — page tree, block editor, backlinks
     diary/             — entries, their day (ratings, outfit, what happened), patterns
+    goals/             — life goals, shown inside the diary
     settings/          — settings panels
 
   components/          — shared UI primitives (used by 2+ modules)
@@ -50,7 +51,7 @@ Current routes:
 - `/calendar` — protected
 - `/notes` — protected
 - `/notes/:pageId` — protected (deep link to specific page)
-- `/diary/:view?` — protected (nothing = recent; `new`, `patterns`, a month, a day, or an entry id)
+- `/diary/:view?` — protected (nothing = recent; `new`, `patterns`, `goals`, a month, a day, or an entry id)
 - `/settings` — protected
 - `/settings/:section` — protected
 

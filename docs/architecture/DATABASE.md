@@ -209,6 +209,20 @@ Events, training, food and outfits are not copied here: they are read from their
 
 ---
 
+### `life_goals`
+Something the user wants to accomplish. Not to be confused with `goals`, the fitness targets.
+
+| Column | Type | Description |
+|--------|------|-------------|
+| id | UUID PK | |
+| user_id | UUID FK | Owner (cascade). Indexed. |
+| title / category | String(200) / String(60) | Free text; a category exists while a goal uses it. |
+| note | Text | Why or how; empty by default. |
+| target_date / achieved_on | Date? | Optional deadline; the day it was checked off (null = open). |
+| fitness_goal_id | UUID FK? | `goals.id` it takes its progress from (set null when that is deleted). |
+
+---
+
 ### `resource_shares`
 Explicit grants from a calendar or page owner to one existing account.
 
@@ -504,6 +518,7 @@ Per-day quick-log totals for water, vegetables, and fruit outside meals. One row
 | 031 | `ai_memories.category` — fact/profile/preference/correction memory categorization |
 | 042 | Database pages retired: `pages.type` 'database' becomes 'folder'; schema tables kept, unused |
 | 043 | `diary_entries` — ratings, sleep and weather per diary page |
+| 044 | `life_goals` — life goals by category, optionally linked to a fitness goal |
 
 Always check `alembic current` before writing a new migration.
 

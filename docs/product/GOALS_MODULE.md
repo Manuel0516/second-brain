@@ -19,7 +19,12 @@ buy, body and training. Deliberately general, so any goal fits without a type or
   go down, where a bar would read as already done.
 - Deleting the fitness goal only removes the link.
 
+## ChatGPT
+
+ChatGPT can read, add, change and check off goals. Deleting one waits for approval in the app. The
+page refreshes when the user comes back to it.
+
 ## Not included
 
 - Subtasks, percentages by hand, reminders and streaks.
-- Assistant and ChatGPT tools: they cannot read or change life goals yet.
+- Tools for the in-app assistant: it cannot read or change life goals yet.

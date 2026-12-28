@@ -1,5 +1,8 @@
 /* Diary — reuses the Notes shell, page width and editor (notes.css). */
 .diary-topbar {
+  box-sizing: border-box;
+  /* The same with and without a button. */
+  min-height: 63px;
   padding-right: 20px;
 }
 .diary-nav {
@@ -300,6 +303,9 @@
 
 /* No block handles on small screens: the entry lines up with the rest. */
 @media (max-width: 800px) {
+  .diary-topbar {
+    min-height: 55px;
+  }
   .diary-page {
     width: min(100% - 28px, 720px);
     padding: 24px 0 96px;
@@ -309,27 +315,48 @@
   }
 }
 
+/* Touch: controls keep the size they have in the other modules; only the area
+   that reacts to a finger grows to 44px. */
 @media (pointer: coarse) {
   .diary-page .btn,
-  .diary-meta button {
-    min-width: 44px;
-    min-height: 44px;
+  .diary-topbar .btn,
+  .diary-topbar .notes-nav-btn,
+  .diary-meta button,
+  .diary-page .repeat-segmented button {
+    position: relative;
+  }
+  .diary-page .btn::after,
+  .diary-topbar .btn::after,
+  .diary-topbar .notes-nav-btn::after,
+  .diary-meta button::after,
+  .diary-page .repeat-segmented button::after {
+    content: '';
+    position: absolute;
+    /* The border counts too: these are measured from inside it. */
+    inset: -6px -4px;
+  }
+  .diary-topbar .btn::after {
+    inset: -8px;
+  }
+  .diary-meta button::after {
+    inset: -7px;
+  }
+  .diary-topbar .notes-nav-btn::after {
+    inset: -10px;
   }
   .diary-page .repeat-segmented button {
-    height: 44px;
+    height: 36px;
+  }
+  .diary-page .repeat-segmented button::after {
+    inset: -4px 0;
+  }
+  .diary-row {
+    min-height: 44px;
   }
   .diary-nav summary {
     padding: 14px 0;
   }
   .diary-month button {
     height: 44px;
-  }
-}
-@media (pointer: coarse) {
-  .diary-row,
-  .diary-topbar .btn,
-  .diary-topbar .notes-nav-btn {
-    min-width: 44px;
-    min-height: 44px;
   }
 }

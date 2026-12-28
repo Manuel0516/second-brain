@@ -57,10 +57,17 @@ export function GoalsView() {
   const fail = (reason: unknown) =>
     setError(reason instanceof Error ? reason.message : 'Something went wrong.')
   useEffect(() => {
-    goalsApi.list().then((found) => {
-      setGoals(found.goals)
-      setFitness(found.fitness_goals)
-    }, fail)
+    const refresh = () => {
+      if (document.visibilityState !== 'visible') return
+      goalsApi.list().then((found) => {
+        setGoals(found.goals)
+        setFitness(found.fitness_goals)
+      }, fail)
+    }
+    refresh()
+    // Goals may have been changed from ChatGPT meanwhile.
+    document.addEventListener('visibilitychange', refresh)
+    return () => document.removeEventListener('visibilitychange', refresh)
   }, [])
 
   const all = goals ?? []
