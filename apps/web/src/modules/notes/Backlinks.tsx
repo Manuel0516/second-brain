@@ -22,10 +22,10 @@ export function Backlinks({ nodeType, nodeId, onOpen }: BacklinksProps) {
     }
   }, [nodeId, nodeType])
 
+  if (!items.length) return null
   return (
     <section className="notes-linked" aria-labelledby={`linked-${nodeId}`}>
       <h2 id={`linked-${nodeId}`}>Linked</h2>
-      {!items.length && <p>No linked pages or events.</p>}
       <div className="notes-linked-list">
         {items.map((item) => (
           <button key={item.id} type="button" onClick={() => onOpen?.(item)}>

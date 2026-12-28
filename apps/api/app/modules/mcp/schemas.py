@@ -6,7 +6,7 @@ from uuid import UUID
 
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, model_validator
 
-from app.routes import calendar, databases, fitness, notes
+from app.routes import calendar, diary, fitness, notes
 
 Text = Annotated[str, Field(min_length=1, max_length=10_000)]
 Title = Annotated[str, Field(min_length=1, max_length=255)]
@@ -415,26 +415,6 @@ class LinkCreate(Input):
     link: notes.LinkCreate
 
 
-class PropertyCreate(Input):
-    database_id: UUID
-    property: databases.PropertyCreate
-
-
-class PropertyUpdate(AppChanges):
-    id: UUID
-    changes: databases.PropertyPatch
-
-
-class ViewCreate(Input):
-    database_id: UUID
-    view: databases.ViewCreate
-
-
-class ViewUpdate(AppChanges):
-    id: UUID
-    changes: databases.ViewPatch
-
-
 # Fitness
 class ExerciseCreate(Input):
     exercise: fitness.ExerciseCreate
@@ -479,6 +459,13 @@ class SetDelete(Input):
     id: UUID
 
 
+# Diary
+class DiaryEntry(AppChanges):
+    day: date | None = None
+    entry_id: UUID | None = None
+    changes: diary.EntryPatch
+
+
 # Calendar setup
 class CalendarCreate(Input):
     calendar: calendar.CalendarWrite
@@ -515,8 +502,6 @@ DESTRUCTIVE = {
     "replace_note_content",
     "trash_note",
     "delete_link",
-    "delete_database_property",
-    "delete_database_view",
     "delete_exercise",
     "delete_fitness_goal",
     "delete_body_metric",
@@ -547,6 +532,7 @@ HEALTH = {
     "update_workout_set",
     "delete_workout_set",
     "delete_workout_session",
+    "save_diary_entry",
 }
 
 WRITE_INPUTS: dict[str, type[Input]] = {
@@ -584,12 +570,7 @@ WRITE_INPUTS: dict[str, type[Input]] = {
     "restore_note": Identifier,
     "create_link": LinkCreate,
     "delete_link": Identifier,
-    "create_database_property": PropertyCreate,
-    "update_database_property": PropertyUpdate,
-    "delete_database_property": Identifier,
-    "create_database_view": ViewCreate,
-    "update_database_view": ViewUpdate,
-    "delete_database_view": Identifier,
+    "save_diary_entry": DiaryEntry,
     "create_exercise": ExerciseCreate,
     "update_exercise": ExerciseUpdate,
     "delete_exercise": Identifier,

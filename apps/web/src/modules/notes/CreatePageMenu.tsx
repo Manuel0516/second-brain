@@ -4,11 +4,6 @@ import type { Page } from './types'
 const PAGE_TYPES: { type: Page['type']; label: string; hint: string }[] = [
   { type: 'page', label: 'Page', hint: 'A blank note with blocks.' },
   { type: 'folder', label: 'Folder', hint: 'Organizes pages, no content.' },
-  {
-    type: 'database',
-    label: 'Database',
-    hint: 'Records with properties and views.',
-  },
 ]
 
 interface CreatePageMenuProps {

@@ -358,6 +358,64 @@ class Page(Base):
     deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
+class DiaryEntry(Base):
+    """What a diary page says about its day. The page (type "diary") holds the text,
+    and decides whether the entry exists: trashing or restoring it does both."""
+
+    __tablename__ = "diary_entries"
+    __table_args__ = (Index("ix_diary_entries_user_date", "user_id", "date"),)
+
+    page_id: Mapped[str] = mapped_column(
+        UUID(as_uuid=False), ForeignKey("pages.id", ondelete="CASCADE"), primary_key=True
+    )
+    user_id: Mapped[str] = mapped_column(
+        UUID(as_uuid=False), ForeignKey("users.id", ondelete="CASCADE"), nullable=False
+    )
+    # The day it is about; several entries may share one.
+    date: Mapped[date] = mapped_column(Date, nullable=False)
+    # 1..5, enforced in the API layer.
+    mood: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    energy: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    focus: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    stress: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    # Hours slept the night before this day.
+    sleep_hours: Mapped[float | None] = mapped_column(Float, nullable=True)
+    # Copied from the weather service once the day is over; it cannot be recomputed later.
+    weather: Mapped[dict[str, object] | None] = mapped_column(JSON, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=lambda: datetime.now(UTC), nullable=False
+    )
+
+
+class LifeGoal(Base):
+    """Something to accomplish, in the user's own words. `Goal` is the fitness one."""
+
+    __tablename__ = "life_goals"
+
+    id: Mapped[str] = mapped_column(
+        UUID(as_uuid=False), primary_key=True, default=lambda: str(uuid4())
+    )
+    user_id: Mapped[str] = mapped_column(
+        UUID(as_uuid=False),
+        ForeignKey("users.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    title: Mapped[str] = mapped_column(String(200), nullable=False)
+    # Free text: a category exists while a goal uses it.
+    category: Mapped[str] = mapped_column(String(60), nullable=False)
+    note: Mapped[str] = mapped_column(Text, default="", nullable=False)
+    target_date: Mapped[date | None] = mapped_column(Date, nullable=True)
+    achieved_on: Mapped[date | None] = mapped_column(Date, nullable=True)
+    # Where measurable progress comes from, if Fitness tracks it.
+    fitness_goal_id: Mapped[str | None] = mapped_column(
+        UUID(as_uuid=False), ForeignKey("goals.id", ondelete="SET NULL"), nullable=True
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=lambda: datetime.now(UTC), nullable=False
+    )
+
+
 class ResourceShare(Base):
     """An explicit account grant for a calendar or page."""
 
@@ -409,6 +467,7 @@ class NoteCollaborationUpdate(Base):
     )
 
 
+# Retired with database pages (migration 042); kept so existing rows survive.
 class DatabaseProperty(Base):
     __tablename__ = "database_properties"
 
@@ -427,6 +486,7 @@ class DatabaseProperty(Base):
     position: Mapped[str] = mapped_column(String(255), default="a0", nullable=False)
 
 
+# Retired with database pages (migration 042); kept so existing rows survive.
 class DatabaseView(Base):
     __tablename__ = "database_views"
 

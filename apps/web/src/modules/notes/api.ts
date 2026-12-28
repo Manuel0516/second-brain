@@ -1,11 +1,8 @@
 import { apiCall } from '../../lib/api'
-import type {
-  Backlink,
-  DatabaseProperty,
-  DatabaseView,
-  Page,
-  SearchResult,
-} from './types'
+import type { Backlink, Page, SearchResult } from './types'
+
+/** Identifies this tab, so it can skip the live echo of its own edits. */
+export const CLIENT_ID = Math.random().toString(36).slice(2)
 
 async function json<T>(response: Response): Promise<T> {
   if (!response.ok) {
@@ -16,13 +13,16 @@ async function json<T>(response: Response): Promise<T> {
     const message = Array.isArray(detail)
       ? detail[0]?.msg
       : detail || `Request failed (${response.status})`
-    throw new Error(message || 'Request failed')
+    throw Object.assign(new Error(message || 'Request failed'), {
+      status: response.status,
+    })
   }
   return response.json() as Promise<T>
 }
 
 export const notesApi = {
-  list: () => apiCall('/api/pages').then(json<Page[]>),
+  /** The page tree without documents (`content` is null until loaded). */
+  list: () => apiCall('/api/pages?content=false').then(json<Page[]>),
   get: (id: string) => apiCall(`/api/pages/${id}`).then(json<Page>),
   create: (
     input: Partial<Pick<Page, 'title' | 'icon' | 'parent_page_id' | 'type'>>,
@@ -48,12 +48,20 @@ export const notesApi = {
         | 'properties'
       >
     >,
-  ) =>
-    apiCall(`/api/pages/${id}`, {
+    keepalive = false,
+  ) => {
+    const body = JSON.stringify(input)
+    return apiCall(`/api/pages/${id}`, {
       method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(input),
-    }).then(json<Page>),
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Client-Id': CLIENT_ID,
+      },
+      body,
+      // Browsers reject keepalive bodies over 64 KB outright.
+      keepalive: keepalive && body.length < 20_000,
+    }).then(json<Page>)
+  },
   remove: (id: string) =>
     apiCall(`/api/pages/${id}`, { method: 'DELETE' }).then((response) => {
       if (!response.ok) return json<never>(response)
@@ -69,55 +77,6 @@ export const notesApi = {
     apiCall(`/api/pages/${id}/restore`, { method: 'POST' }).then(json<Page>),
   duplicate: (id: string) =>
     apiCall(`/api/pages/${id}/duplicate`, { method: 'POST' }).then(json<Page>),
-  properties: (pageId: string) =>
-    apiCall(`/api/pages/${pageId}/properties`).then(json<DatabaseProperty[]>),
-  createProperty: (
-    pageId: string,
-    input: Pick<DatabaseProperty, 'name' | 'type'> &
-      Partial<Pick<DatabaseProperty, 'config'>>,
-  ) =>
-    apiCall(`/api/pages/${pageId}/properties`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(input),
-    }).then(json<DatabaseProperty>),
-  patchProperty: (
-    id: string,
-    input: Partial<Pick<DatabaseProperty, 'name' | 'type' | 'config'>>,
-  ) =>
-    apiCall(`/api/properties/${id}`, {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(input),
-    }).then(json<DatabaseProperty>),
-  removeProperty: (id: string) =>
-    apiCall(`/api/properties/${id}`, { method: 'DELETE' }).then((response) => {
-      if (!response.ok) return json<never>(response)
-    }),
-  views: (pageId: string) =>
-    apiCall(`/api/pages/${pageId}/views`).then(json<DatabaseView[]>),
-  createView: (
-    pageId: string,
-    input: Partial<Pick<DatabaseView, 'name' | 'type' | 'config'>>,
-  ) =>
-    apiCall(`/api/pages/${pageId}/views`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(input),
-    }).then(json<DatabaseView>),
-  patchView: (
-    id: string,
-    input: Partial<Pick<DatabaseView, 'name' | 'type' | 'config'>>,
-  ) =>
-    apiCall(`/api/views/${id}`, {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(input),
-    }).then(json<DatabaseView>),
-  removeView: (id: string) =>
-    apiCall(`/api/views/${id}`, { method: 'DELETE' }).then((response) => {
-      if (!response.ok) return json<never>(response)
-    }),
   backlinks: (type: string, id: string) =>
     apiCall(`/api/nodes/${type}/${id}/backlinks`).then(json<Backlink[]>),
   search: (query: string) =>
@@ -125,13 +84,11 @@ export const notesApi = {
       ? apiCall(`/api/search?q=${encodeURIComponent(query)}`).then(
           json<SearchResult[]>,
         )
-      : apiCall('/api/pages')
-          .then(json<Page[]>)
-          .then((pages) =>
-            pages.slice(0, 50).map(({ id, title }) => ({
-              id,
-              title,
-              type: 'page' as const,
-            })),
-          ),
+      : notesApi.list().then((pages): SearchResult[] =>
+          pages.slice(0, 50).map(({ id, title }) => ({
+            id,
+            title,
+            type: 'page' as const,
+          })),
+        ),
 }

@@ -125,7 +125,7 @@ async def test_initialization_and_discovery(mcp_client: AsyncClient) -> None:
     assert result["result"]["serverInfo"]["name"] == "Second Brain"
     tools = (await rpc(mcp_client, "tools/list"))["result"]["tools"]
     names = {tool["name"] for tool in tools}
-    assert len(names) == 88
+    assert len(names) == 84
     assert {"create_memory", "get_daily_plan", "get_grocery_list", "log_workout_session"} <= names
     for tool in tools:
         assert tool["description"]
@@ -703,7 +703,7 @@ async def test_official_sdk_client_can_initialize_list_and_call(mcp_client: Asyn
         async with ClientSession(streams[0], streams[1]) as session:
             initialized = await session.initialize()
             assert initialized.serverInfo.name == "Second Brain"
-            assert len((await session.list_tools()).tools) == 88
+            assert len((await session.list_tools()).tools) == 84
             result = await session.call_tool("get_grocery_list", {})
             assert not result.isError
             assert result.structuredContent is not None
@@ -1127,54 +1127,6 @@ async def test_links_to_meals_need_fitness_write(
     assert result["structuredContent"]["error"] == "insufficient_scope"
     result = await call(mcp_client, "get_links", {"node_type": "meal_log", "id": str(uuid4())})
     assert result["isError"]
-
-
-@pytest.mark.anyio
-async def test_database_properties_and_views(
-    mcp_client: AsyncClient, client: AsyncClient, test_user: User, test_db_session: AsyncSession
-) -> None:
-    database = Page(user_id=test_user.id, title="Reading", type="database")
-    test_db_session.add(database)
-    await test_db_session.commit()
-    await approve(
-        client,
-        test_user,
-        await data(
-            mcp_client,
-            "create_database_property",
-            {"id": database.id, "property": {"name": "Author", "type": "text"}},
-        ),
-    )
-    await approve(
-        client,
-        test_user,
-        await data(
-            mcp_client,
-            "create_database_view",
-            {"id": database.id, "view": {"name": "Board", "type": "board"}},
-        ),
-    )
-    schema = await data(mcp_client, "get_database_schema", {"id": database.id})
-    prop = next(row for row in schema["properties"] if row["name"] == "Author")
-    await approve(
-        client,
-        test_user,
-        await data(
-            mcp_client,
-            "update_database_property",
-            {"id": prop["id"], "changes": {"name": "Writer"}},
-        ),
-    )
-    view = next(row for row in schema["views"] if row["name"] == "Board")
-    await approve(
-        client, test_user, await data(mcp_client, "delete_database_view", {"id": view["id"]})
-    )
-    schema = await data(mcp_client, "get_database_schema", {"id": database.id})
-    assert "Writer" in {row["name"] for row in schema["properties"]}
-    assert "Board" not in {row["name"] for row in schema["views"]}
-    assert (await call(mcp_client, "update_database_property", {"id": prop["id"], "changes": {}}))[
-        "isError"
-    ]
 
 
 @pytest.mark.anyio

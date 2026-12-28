@@ -29,8 +29,7 @@ export function FolderPicker({
 
   useEffect(() => {
     let active = true
-    // ponytail: full page list fetch; fine at personal scale.
-    apiCall('/api/pages')
+    apiCall('/api/pages?content=false')
       .then((response) => (response.ok ? response.json() : []))
       .then((result) => {
         if (active && Array.isArray(result)) setPages(result)

@@ -1,12 +1,14 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useRef, useState } from 'react'
 import type { JSONContent } from '@tiptap/react'
-import { BlockEditor } from './editor/BlockEditor'
-import { DatabasePage } from './database/DatabasePage'
+import { BlockEditor, type BlockEditorHandle } from './editor/BlockEditor'
 import { Backlinks } from './Backlinks'
 import { notesApi } from './api'
 import { useSettings } from '../../context/SettingsContext'
 import { EmojiPicker } from '../../components/EmojiPicker'
 import { CoverPicker, coverClass } from './CoverPicker'
+import { PageTitle, type PageTitleHandle } from './PageTitle'
+import { pageSaver, type PagePatch } from './pageSaver'
+import { useSaveState } from './usePages'
 import type { Backlink, Page, SearchResult } from './types'
 import { ShareManager } from '../../components/ShareManager'
 import { useNoteCollaboration } from './NoteCollaboration'
@@ -14,105 +16,113 @@ import { useNoteCollaboration } from './NoteCollaboration'
 interface PageViewProps {
   page: Page
   ancestors: Page[]
-  onPatch: (
-    input: Partial<Pick<Page, 'title' | 'icon' | 'content' | 'cover'>>,
-  ) => Promise<void>
-  onOpenPage: (id: string) => void
-  onOpenEvent?: (id: string) => void
-  /** All loaded pages — needed to render database records. */
-  pages?: Page[]
-  onPatchPage?: (
+  /** All loaded pages — needed to render folders. */
+  pages: Page[]
+  /** This and the onOpen* handlers must be referentially stable: the editor
+   *  is memoized on them so typing a title never re-renders it. */
+  onPatchPage: (id: string, input: PagePatch, delay?: number) => void
+  onRemotePatch: (
     id: string,
-    input: Partial<Pick<Page, 'properties'>>,
-  ) => Promise<void> | void
-  onCreatePage?: (parentId: string) => void
-  onRemotePatch?: (
     input: Partial<Pick<Page, 'title' | 'icon' | 'cover' | 'content'>>,
   ) => void
+  /** Refetch this page (sharing changed, or live updates were missed). */
+  onReload: (id: string) => void
+  onOpenPage: (id: string) => void
+  onOpenEvent?: (id: string) => void
+  onCreatePage?: (parentId: string) => void
+  onError?: (message: string) => void
+  /** The page was just created: start in the title. */
+  isNew?: boolean
 }
 
+const TITLE_SAVE_DELAY = 400
+
+export function SaveStatus({
+  pageId,
+  presence,
+}: {
+  pageId: string
+  presence: number
+}) {
+  const state = useSaveState(pageId)
+  return (
+    <span className={`notes-save-state ${state}`} role="status">
+      {presence > 1 && `${presence} here · `}
+      {state === 'saving'
+        ? 'Saving…'
+        : state === 'error'
+          ? 'Not saved yet'
+          : 'Saved'}
+    </span>
+  )
+}
+
+/** Mount with `key={page.id}`: local state belongs to one page. */
 export function PageView({
   page,
   ancestors,
-  onPatch,
-  onOpenPage,
-  onOpenEvent,
   pages,
   onPatchPage,
-  onCreatePage,
   onRemotePatch,
+  onReload,
+  onOpenPage,
+  onOpenEvent,
+  onCreatePage,
+  onError,
+  isNew = false,
 }: PageViewProps) {
+  const pageId = page.id
   const role = page.effective_role ?? 'owner'
   const canEdit = role !== 'viewer'
-  const collaboration = useNoteCollaboration(page.id, onRemotePatch)
-  const [saveState, setSaveState] = useState<'saved' | 'saving' | 'error'>(
-    'saved',
-  )
-  const [title, setTitle] = useState(page.title)
-  const [icon, setIcon] = useState(page.icon || '')
-  const [inputPageId, setInputPageId] = useState(page.id)
-  const metadataTimer = useRef<ReturnType<typeof setTimeout>>(undefined)
-  const coverAnchorRef = useRef<HTMLButtonElement>(null)
-
-  const [iconPickerOpen, setIconPickerOpen] = useState(false)
-  const [coverPickerOpen, setCoverPickerOpen] = useState(false)
-  // Last pointerdown target in the page head. Title blur uses it because on
-  // iOS buttons never take focus, so blur's relatedTarget is null there.
-  const headPointerRef = useRef<EventTarget | null>(null)
   const { settings } = useSettings()
-  const iconPresets =
-    settings.favorite_emojis.length > 0
-      ? settings.favorite_emojis
-      : ['📅', '💼', '☕', '🏃', '🍽️', '📝', '🎧', '🎯']
+  const collaboration = useNoteCollaboration(
+    pageId,
+    (patch) => onRemotePatch(pageId, patch),
+    () => onReload(pageId),
+  )
+  const coverAnchorRef = useRef<HTMLButtonElement>(null)
+  const [coverPickerOpen, setCoverPickerOpen] = useState(false)
+  const titleRef = useRef<PageTitleHandle>(null)
+  const editorRef = useRef<BlockEditorHandle>(null)
 
-  if (inputPageId !== page.id) {
-    setInputPageId(page.id)
-    setTitle(page.title)
-    setIcon(page.icon || '')
-  }
-  useEffect(() => {
-    // Resyncs local edit state with the upstream page — needed when a save
-    // round-trip or a remote collaborator's patch changes title/icon while
-    // this page stays open (not just on page-id change, handled above).
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    setTitle(page.title)
-    setIcon(page.icon || '')
-  }, [page.icon, page.title])
-  useEffect(() => () => clearTimeout(metadataTimer.current), [])
+  const saveContent = useCallback(
+    (content: JSONContent) => onPatchPage(pageId, { content }),
+    [onPatchPage, pageId],
+  )
+  const markDirty = useCallback(() => pageSaver.markEditing(pageId), [pageId])
+  const focusTitle = useCallback(() => titleRef.current?.focusEnd(), [])
 
-  const saveMetadata = (input: Pick<Page, 'title'> | Pick<Page, 'icon'>) => {
-    clearTimeout(metadataTimer.current)
-    setSaveState('saving')
-    metadataTimer.current = setTimeout(() => {
-      onPatch(input)
-        .then(() => setSaveState('saved'))
-        .catch(() => setSaveState('error'))
-    }, 500)
-  }
+  const openNode = useCallback(
+    (node: SearchResult | Backlink) => {
+      const type = 'type' in node ? node.type : node.source_type
+      const id = 'type' in node ? node.id : node.source_id
+      if (type === 'page') onOpenPage(id)
+      else onOpenEvent?.(id)
+    },
+    [onOpenEvent, onOpenPage],
+  )
 
-  const saveContent = async (content: JSONContent) => {
-    setSaveState('saving')
-    try {
-      await onPatch({ content })
-      setSaveState('saved')
-    } catch {
-      setSaveState('error')
-    }
-  }
-
-  const openNode = (node: SearchResult | Backlink) => {
-    const type = 'type' in node ? node.type : node.source_type
-    const id = 'type' in node ? node.id : node.source_id
-    if (type === 'page') onOpenPage(id)
-    else onOpenEvent?.(id)
-  }
-
-  const setCover = (cover: string | null) => {
-    setSaveState('saving')
-    onPatch({ cover })
-      .then(() => setSaveState('saved'))
-      .catch(() => setSaveState('error'))
-  }
+  const iconPicker = (trigger?: {
+    triggerClassName: string
+    triggerContent: string
+  }) => (
+    <EmojiPicker
+      icon={page.icon ?? ''}
+      onChange={(icon) => onPatchPage(pageId, { icon: icon || null })}
+      presets={settings.favorite_emojis}
+      label="page icon"
+      {...trigger}
+    />
+  )
+  const coverPicker = coverPickerOpen && (
+    <CoverPicker
+      anchorRef={coverAnchorRef}
+      value={page.cover}
+      onChange={(cover) => onPatchPage(pageId, { cover })}
+      onClose={() => setCoverPickerOpen(false)}
+      favorites={settings.favorite_covers}
+    />
+  )
 
   const exportPdf = () => {
     const printable = document
@@ -124,7 +134,7 @@ export function PageView({
       .forEach((element) => element.removeAttribute('contenteditable'))
     printable
       .querySelectorAll(
-        '.notes-breadcrumbs, .notes-save-state, .notes-page-actions, .notes-add-cover-anchor, .notes-cover-change, .editor-icon-popover, .notes-block-gutter, .notes-selection-toolbar, .notes-slash-menu, .notes-mention-menu, .notes-table-toolbar, .notes-col-drop-indicator',
+        '.notes-page-bar, .notes-head-tools, .notes-cover-change, .notes-block-gutter, .notes-selection-toolbar, .notes-slash-menu, .notes-table-toolbar, .notes-column-drop-indicator',
       )
       .forEach((element) => element.remove())
     const iconSlot = printable.querySelector('.editor-icon-picker')
@@ -134,12 +144,13 @@ export function PageView({
       icon.textContent = page.icon || ''
       iconSlot.replaceWith(icon)
     }
-    const titleInput = printable.querySelector('.notes-title-input')
-    if (titleInput) {
+    const title = page.title || 'Untitled'
+    const titleField = printable.querySelector('.notes-title')
+    if (titleField) {
       const heading = document.createElement('h1')
       heading.className = 'notes-title-input'
-      heading.textContent = title || 'Untitled'
-      titleInput.replaceWith(heading)
+      heading.textContent = title
+      titleField.replaceWith(heading)
     }
     const styles = Array.from(
       document.head.querySelectorAll('link[rel="stylesheet"], style'),
@@ -148,7 +159,7 @@ export function PageView({
       .join('')
     const popup = window.open('', '_blank')
     if (!popup) {
-      setSaveState('error')
+      onError?.('Allow pop-ups for this site to export a PDF')
       return
     }
     popup.addEventListener(
@@ -163,47 +174,12 @@ export function PageView({
       `<!doctype html><html><head><title>Note export</title>${styles}<style>@page{margin:12mm}html,body{print-color-adjust:exact;-webkit-print-color-adjust:exact}.notes-page{width:100%;margin:0;padding:0}.notes-page-head{margin:0 0 20px}.notes-print-icon{font-size:34px;line-height:1}.notes-title-input{margin:0!important}</style></head><body>${printable.outerHTML}</body></html>`,
     )
     popup.document.close()
-    popup.document.title = title || 'Untitled'
+    popup.document.title = title
     popup.opener = null
   }
 
   return (
     <main className="notes-page">
-      <div className={`notes-page-actions${page.cover ? '' : ' no-cover'}`}>
-        <ShareManager
-          resource="pages"
-          resourceId={page.id}
-          collaborators={page.collaborators ?? []}
-          owner={role === 'owner'}
-          effectiveRole={role === 'owner' ? undefined : role}
-          ownerEmail={page.owner_email}
-          ownerName={page.owner_name}
-          onChanged={() => window.location.reload()}
-        />
-        <button type="button" className="notes-print" onClick={exportPdf}>
-          Export PDF
-        </button>
-        {!page.cover && canEdit && (
-          <button
-            ref={coverAnchorRef}
-            type="button"
-            className="notes-add-cover"
-            aria-expanded={coverPickerOpen}
-            onClick={() => setCoverPickerOpen(!coverPickerOpen)}
-          >
-            + Cover
-          </button>
-        )}
-        {!page.cover && coverPickerOpen && (
-          <CoverPicker
-            anchorRef={coverAnchorRef}
-            value={page.cover}
-            onChange={setCover}
-            onClose={() => setCoverPickerOpen(false)}
-            favorites={settings.favorite_covers}
-          />
-        )}
-      </div>
       {page.cover && (
         <div
           className={`notes-cover ${coverClass(page.cover)}`}
@@ -224,89 +200,85 @@ export function PageView({
               Change cover
             </button>
           )}
-          {coverPickerOpen && (
-            <CoverPicker
-              anchorRef={coverAnchorRef}
-              value={page.cover}
-              onChange={setCover}
-              onClose={() => setCoverPickerOpen(false)}
-              favorites={settings.favorite_covers}
-            />
-          )}
+          {coverPicker}
         </div>
       )}
-      <nav className="notes-breadcrumbs" aria-label="Breadcrumb">
-        {ancestors.map((ancestor) => (
-          <button
-            key={ancestor.id}
-            type="button"
-            onClick={() => onOpenPage(ancestor.id)}
-          >
-            {ancestor.title || 'Untitled'}
+      <div className="notes-page-bar">
+        <nav className="notes-breadcrumbs" aria-label="Breadcrumb">
+          {ancestors.map((ancestor) => (
+            <button
+              key={ancestor.id}
+              type="button"
+              onClick={() => onOpenPage(ancestor.id)}
+            >
+              {ancestor.title || 'Untitled'}
+            </button>
+          ))}
+        </nav>
+        {canEdit && (
+          <SaveStatus pageId={pageId} presence={collaboration.presence} />
+        )}
+        <div className="notes-page-actions">
+          <ShareManager
+            resource="pages"
+            resourceId={pageId}
+            collaborators={page.collaborators ?? []}
+            owner={role === 'owner'}
+            effectiveRole={role === 'owner' ? undefined : role}
+            ownerEmail={page.owner_email}
+            ownerName={page.owner_name}
+            onChanged={() => onReload(pageId)}
+          />
+          <button type="button" className="notes-print" onClick={exportPdf}>
+            Export PDF
           </button>
-        ))}
-      </nav>
-      <div
-        className={`notes-page-head${icon ? '' : ' no-icon'}${iconPickerOpen ? ' icon-picker-open' : ''}`}
-        onPointerDownCapture={(event) => {
-          headPointerRef.current = event.target
-        }}
-      >
-        <EmojiPicker
-          icon={icon}
-          onChange={(value) => {
-            setIcon(value)
-            saveMetadata({ icon: value || null })
-          }}
-          presets={iconPresets}
-          label="page icon"
-          onOpenChange={setIconPickerOpen}
-        />
-        <input
-          className="notes-title-input"
-          aria-label="Page title"
-          value={title}
-          placeholder="Untitled"
-          readOnly={!canEdit}
-          onClick={() => {
-            // On touch devices without an icon, tapping the title opens
-            // the emoji picker so users can add one.
-            if (!icon && !iconPickerOpen) setIconPickerOpen(true)
-          }}
-          onBlur={(e) => {
-            // Close the picker when leaving the title, unless the blur was
-            // caused by tapping into the emoji picker (choosing an icon or
-            // typing a custom one). relatedTarget covers desktop; the tracked
-            // pointerdown target covers iOS, where buttons never take focus.
-            const target = e.relatedTarget as HTMLElement | null
-            const pointed = headPointerRef.current
-            headPointerRef.current = null
-            if (target?.closest('.editor-icon-picker')) return
-            if (
-              pointed instanceof Element &&
-              pointed.closest('.editor-icon-picker')
-            )
-              return
-            setIconPickerOpen(false)
-          }}
-          onChange={(event) => {
-            setTitle(event.target.value)
-            saveMetadata({ title: event.target.value })
-          }}
-        />
-        <span className={`notes-save-state ${saveState}`} role="status">
-          {collaboration.status === 'online'
-            ? `Live · ${collaboration.presence}`
-            : collaboration.status === 'connecting'
-              ? 'Connecting…'
-              : saveState === 'saving'
-                ? 'Saving…'
-                : saveState === 'error'
-                  ? 'Could not save'
-                  : 'Saved'}
-        </span>
+        </div>
       </div>
-      {page.type === 'folder' && pages ? (
+      <div className="notes-page-head">
+        {canEdit && (!page.icon || !page.cover) && (
+          <div className="notes-head-tools">
+            {!page.icon &&
+              iconPicker({
+                triggerClassName: 'notes-head-tool',
+                triggerContent: 'Add icon',
+              })}
+            {!page.cover && (
+              <button
+                ref={coverAnchorRef}
+                type="button"
+                className="notes-head-tool"
+                aria-expanded={coverPickerOpen}
+                onClick={() => setCoverPickerOpen(!coverPickerOpen)}
+              >
+                Add cover
+              </button>
+            )}
+            {!page.cover && coverPicker}
+          </div>
+        )}
+        <div className="notes-title-row">
+          {page.icon &&
+            (canEdit ? (
+              iconPicker()
+            ) : (
+              <span className="event-icon-glyph" aria-hidden="true">
+                {page.icon}
+              </span>
+            ))}
+          <PageTitle
+            ref={titleRef}
+            title={page.title}
+            readOnly={!canEdit}
+            startFocused={isNew}
+            onChange={(title) =>
+              onPatchPage(pageId, { title }, TITLE_SAVE_DELAY)
+            }
+            onEnter={(text) => editorRef.current?.focusStart({ text })}
+            onArrowDown={() => editorRef.current?.focusStart()}
+          />
+        </div>
+      </div>
+      {page.type === 'folder' ? (
         <div className="notes-list-view">
           {pages
             .filter((item) => item.parent_page_id === page.id)
@@ -334,30 +306,27 @@ export function PageView({
             </button>
           )}
         </div>
-      ) : page.type === 'database' && pages && onPatchPage ? (
-        <DatabasePage
-          key={page.id}
-          page={page}
-          records={pages.filter((item) => item.parent_page_id === page.id)}
-          onOpenPage={onOpenPage}
-          onPatchRecord={onPatchPage}
-          onCreateRecord={
-            onCreatePage ? () => onCreatePage(page.id) : undefined
-          }
-        />
-      ) : (
+      ) : page.content ? (
         <BlockEditor
-          key={page.id}
+          ref={editorRef}
           content={page.content}
           onChange={saveContent}
+          onDirty={markDirty}
+          onExitTop={focusTitle}
           onSearch={notesApi.search}
           onMentionClick={openNode}
           bulletStyle={settings.notes_bullet_style}
           numberedStyle={settings.notes_numbered_style}
           readOnly={!canEdit}
         />
+      ) : (
+        <div className="notes-body-skeleton" aria-label="Loading note">
+          <div className="skeleton" />
+          <div className="skeleton" />
+          <div className="skeleton" />
+        </div>
       )}
-      <Backlinks nodeType="page" nodeId={page.id} onOpen={openNode} />
+      <Backlinks nodeType="page" nodeId={pageId} onOpen={openNode} />
     </main>
   )
 }

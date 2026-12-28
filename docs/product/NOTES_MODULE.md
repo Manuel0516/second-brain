@@ -1,5 +1,9 @@
 # Notes / Pages Module — Deep Dive
 
+> **Database pages were removed on 2026-12-28 (history 0288).** Everything below about
+> `type: "database"`, properties, views and `/databases` is the original design, not the
+> current product. Page types are now `page` and `folder`.
+
 ## 1. Key Architectural Decision: Blocks Are Polymorphic
 
 Rather than giving `Page` its own content field and `CalendarEvent` a separate one (as

@@ -34,7 +34,7 @@ describe('EventEditor', () => {
         Promise.resolve(
           new Response(
             JSON.stringify(
-              String(input).endsWith('/api/pages')
+              String(input).startsWith('/api/pages')
                 ? []
                 : String(input).endsWith('/note')
                   ? { id: 'page-1', title: 'Project notes' }
@@ -167,7 +167,7 @@ describe('EventEditor', () => {
         Promise.resolve(
           new Response(
             JSON.stringify(
-              String(input).endsWith('/api/pages')
+              String(input).startsWith('/api/pages')
                 ? [
                     {
                       id: 'folder-1',
@@ -387,7 +387,7 @@ describe('EventEditor', () => {
       Promise.resolve(
         new Response(
           JSON.stringify(
-            String(input).endsWith('/api/pages') ? [] : { id: 'event-1' },
+            String(input).startsWith('/api/pages') ? [] : { id: 'event-1' },
           ),
           { status: 201 },
         ),
@@ -601,7 +601,7 @@ it('saves a wardrobe connection without placing the outfit in the URL field', as
                   garment_ids: [],
                 },
               ]
-            : String(input).endsWith('/api/pages')
+            : String(input).startsWith('/api/pages')
               ? []
               : { id: 'event-1' },
         ),

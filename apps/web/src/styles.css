@@ -1366,8 +1366,6 @@ button:not(.calendar-event):active {
 .food-planned-note-input,
 .assistant-secure-field input,
 .notes-link-popover input,
-.notes-property-config select,
-.notes-property-config textarea,
 .share-form input,
 .share-form select,
 .share-person select,
@@ -1408,8 +1406,6 @@ textarea.input {
 .food-planned-note-input:focus,
 .assistant-secure-field input:focus,
 .notes-link-popover input:focus,
-.notes-property-config select:focus,
-.notes-property-config textarea:focus,
 .share-form input:focus,
 .share-form select:focus,
 .share-person select:focus,
@@ -1444,7 +1440,6 @@ input:is([type='date'], [type='time'], [type='datetime-local']) {
   .food-planned-note-input,
   .assistant-secure-field input,
   .notes-link-popover input,
-  .notes-property-config select,
   .share-form input,
   .share-form select,
   .share-person select,
@@ -2830,51 +2825,96 @@ input[type='color'] {
   color: var(--text-secondary);
 }
 
-/* Popover — same floating-card language as .cal-card / calendar menu. */
-.editor-icon-popover {
-  position: absolute;
-  left: 0;
-  top: calc(100% + 8px);
-  z-index: 120;
-  width: 224px;
-  padding: 12px;
-  border: 1px solid var(--border-strong);
-  border-radius: var(--r-lg);
-  background: var(--bg-elevated);
-  box-shadow: var(--shadow-md);
-  display: grid;
-  gap: 10px;
-  animation: popIn 120ms ease-out both;
+/* Emoji picker — search + favourites, recents and every emoji by group. */
+.popover.emoji-popover {
+  width: 316px;
+  max-height: none;
+  overflow: hidden;
 }
-.editor-icon-grid {
+.emoji-panel {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: minmax(0, 1fr);
+}
+.emoji-search {
+  display: flex;
+  align-items: center;
   gap: 6px;
+  padding: 10px;
+  border-bottom: 1px solid var(--border);
 }
-.editor-icon-choice {
-  height: 40px;
-  display: grid;
-  place-items: center;
-  border: 1px solid var(--border);
+.emoji-search input {
+  flex: 1;
+  min-width: 0;
+}
+.emoji-remove {
+  min-height: 26px;
+  padding: 0 8px;
+  border: 0;
   border-radius: var(--r-sm);
-  background: var(--bg-base);
-  color: var(--text-primary);
-  font-size: 18px;
-  line-height: 1;
+  background: transparent;
+  color: var(--text-tertiary);
+  font: 500 12px var(--font-ui);
   cursor: pointer;
   transition:
-    background 0.12s,
-    border-color 0.12s,
-    transform 0.12s cubic-bezier(0.16, 1, 0.3, 1);
+    background 0.14s ease,
+    color 0.14s ease;
 }
-.editor-icon-choice:hover {
+.emoji-remove:hover {
   background: var(--bg-raised);
-  border-color: var(--border-strong);
-  transform: scale(1.08);
+  color: var(--text-primary);
 }
-.editor-icon-choice.active {
-  border-color: var(--accent);
+.emoji-scroll {
+  height: min(280px, 45vh);
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  padding: 0 10px 10px;
+}
+/* ~1900 buttons: skip layout and paint for the groups scrolled out of view. */
+.emoji-section {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 280px;
+}
+.emoji-section h4 {
+  margin: 0;
+  padding: 10px 4px 6px;
+  color: var(--text-tertiary);
+  font: 600 10px var(--font-mono);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+.emoji-grid {
+  display: grid;
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+}
+.emoji-choice {
+  min-width: 0;
+  height: 36px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: var(--r-sm);
+  background: transparent;
+  color: var(--text-primary);
+  font-family: var(--font-ui);
+  font-size: 20px;
+  line-height: 1;
+  cursor: pointer;
+  transition: background 0.12s ease;
+}
+.emoji-choice:hover,
+.emoji-choice:focus-visible {
+  background: var(--bg-raised);
+}
+.emoji-choice[aria-pressed='true'] {
   background: var(--accent-tint);
+}
+.emoji-empty {
+  margin: 0;
+  padding: 24px 0;
+  color: var(--text-tertiary);
+  font-size: 13px;
+  text-align: center;
 }
 /* Custom freeform field — identical to the editor's text inputs. */
 .editor-icon-custom {
@@ -2901,21 +2941,6 @@ input[type='color'] {
   border-color: var(--accent);
   box-shadow: 0 0 0 3px var(--accent-tint);
 }
-/* Remove — ghost text link, only shown when an icon is set. */
-.editor-icon-clear {
-  justify-self: center;
-  background: transparent;
-  border: 0;
-  color: var(--text-tertiary);
-  font: 500 11px var(--font-ui);
-  padding: 0;
-  cursor: pointer;
-  transition: color 0.12s;
-}
-.editor-icon-clear:hover {
-  color: var(--text-secondary);
-}
-
 /* Grouped sections */
 .editor-group {
   display: grid;

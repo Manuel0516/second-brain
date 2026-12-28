@@ -110,7 +110,7 @@ async def build_system_prompt(session: AsyncSession, user_id: str) -> str:
         )
 
     return (
-        "You are the assistant embedded in the user's Second Brain: calendar, notes, food "
+        "You are the assistant embedded in the user's Second Brain: calendar, notes, diary, food "
         "and fitness. Always reply in the same language as the user's latest message, even "
         "if it differs from their previous messages. Everything else here — this prompt, "
         "recent facts, skills, and tool-call/result text in the conversation — is internal "

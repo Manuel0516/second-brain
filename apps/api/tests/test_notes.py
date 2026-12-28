@@ -6,7 +6,7 @@ from httpx import AsyncClient
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models import Calendar, CalendarEvent, Link, Page, User
+from app.models import Calendar, CalendarEvent, DatabaseProperty, Link, Page, User
 from app.security import hash_password
 
 pytestmark = pytest.mark.anyio
@@ -492,3 +492,106 @@ async def test_permanent_delete_purges_subtree_and_links(
     assert (await test_db_session.scalar(select(Page).where(Page.id == parent_id))) is None
     assert (await test_db_session.scalar(select(Page).where(Page.id == child_id))) is None
     assert (await test_db_session.scalar(select(Link).where(Link.target_id == child_id))) is None
+
+
+async def test_page_list_can_skip_documents(
+    client: AsyncClient, test_db_session: AsyncSession
+) -> None:
+    _, token = await _user_and_token(client, test_db_session, "summary-owner")
+    cookies = {"access_token": token}
+    page = (await client.post("/api/pages", json={"title": "Long"}, cookies=cookies)).json()
+    doc = {"type": "doc", "content": [{"type": "paragraph"}]}
+    await client.patch(f"/api/pages/{page['id']}", json={"content": doc}, cookies=cookies)
+
+    [summary] = (await client.get("/api/pages?content=false", cookies=cookies)).json()
+    # null, never {}: a client must not mistake "not loaded" for an empty note.
+    assert summary["content"] is None
+    assert summary["title"] == "Long"
+    assert summary["effective_role"] == "owner"
+    [full] = (await client.get("/api/pages", cookies=cookies)).json()
+    assert full["content"] == doc
+
+
+async def test_search_ranks_titles_first_and_returns_a_snippet(
+    client: AsyncClient, test_db_session: AsyncSession
+) -> None:
+    _, token = await _user_and_token(client, test_db_session, "search-ranking")
+    cookies = {"access_token": token}
+    titled = (await client.post("/api/pages", json={"title": "Lisbon"}, cookies=cookies)).json()
+    body = (await client.post("/api/pages", json={"title": "Trips"}, cookies=cookies)).json()
+    text = f"{'before ' * 20}lisbon in spring{' after' * 20}"
+    await client.patch(
+        f"/api/pages/{body['id']}",
+        json={
+            "content": {
+                "type": "doc",
+                "content": [{"type": "paragraph", "content": [{"type": "text", "text": text}]}],
+            }
+        },
+        cookies=cookies,
+    )
+
+    results = (await client.get("/api/search?q=lisbon", cookies=cookies)).json()
+    assert [result["id"] for result in results] == [titled["id"], body["id"]]
+    assert results[0]["snippet"] is None
+    assert "lisbon in spring" in results[1]["snippet"]
+    assert results[1]["snippet"].startswith("…") and results[1]["snippet"].endswith("…")
+
+
+async def test_database_pages_are_gone(client: AsyncClient, test_db_session: AsyncSession) -> None:
+    _, token = await _user_and_token(client, test_db_session, "no-databases")
+    response = await client.post(
+        "/api/pages", json={"title": "X", "type": "database"}, cookies={"access_token": token}
+    )
+    assert response.status_code == 422
+
+
+async def test_duplicate_copies_the_subtree_and_repoints_mentions(
+    client: AsyncClient, test_db_session: AsyncSession
+) -> None:
+    _, token = await _user_and_token(client, test_db_session, "duplicate")
+    cookies = {"access_token": token}
+    root = (await client.post("/api/pages", json={"title": "Weekly"}, cookies=cookies)).json()
+    child = (
+        await client.post(
+            "/api/pages", json={"title": "Tasks", "parent_page_id": root["id"]}, cookies=cookies
+        )
+    ).json()
+    mention = {"type": "mention", "attrs": {"id": child["id"], "label": "Tasks", "type": "page"}}
+    await client.patch(
+        f"/api/pages/{root['id']}",
+        json={
+            "is_template": True,
+            "content": {"type": "doc", "content": [{"type": "paragraph", "content": [mention]}]},
+        },
+        cookies=cookies,
+    )
+
+    response = await client.post(f"/api/pages/{root['id']}/duplicate", cookies=cookies)
+    assert response.status_code == 201
+    clone = response.json()
+    assert clone["id"] != root["id"]
+    assert clone["is_template"] is False
+    pages = (await client.get("/api/pages", cookies=cookies)).json()
+    [clone_child] = [page for page in pages if page["parent_page_id"] == clone["id"]]
+    assert clone_child["title"] == "Tasks"
+    copied = clone["content"]["content"][0]["content"][0]["attrs"]["id"]
+    assert copied == clone_child["id"]
+
+
+async def test_trash_purges_pages_older_than_thirty_days(
+    client: AsyncClient, test_db_session: AsyncSession
+) -> None:
+    user, token = await _user_and_token(client, test_db_session, "purge")
+    page = Page(user_id=user.id, title="Old", deleted_at=datetime.now(UTC) - timedelta(days=31))
+    test_db_session.add(page)
+    await test_db_session.flush()
+    page_id = page.id
+    # Rows left over from a retired database page must not block the purge.
+    test_db_session.add(DatabaseProperty(page_id=page_id, name="Done", type="checkbox"))
+    await test_db_session.commit()
+
+    trash = await client.get("/api/pages/trash", cookies={"access_token": token})
+    assert trash.status_code == 200
+    assert trash.json() == []
+    assert await test_db_session.scalar(select(Page.id).where(Page.id == page_id)) is None

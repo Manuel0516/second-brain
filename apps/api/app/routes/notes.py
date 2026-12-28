@@ -1,10 +1,13 @@
 import base64
+import json
 from datetime import UTC, date, datetime, timedelta
-from typing import Literal
+from typing import Annotated, Literal, cast
+from uuid import uuid4
 
 from fastapi import (
     APIRouter,
     Depends,
+    Header,
     HTTPException,
     Query,
     Response,
@@ -16,8 +19,9 @@ from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
 from sqlalchemy import delete, func, or_, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import defer
 
-from app.access import effective_role, shared_ids
+from app.access import ResourceRole, effective_role, shared_ids
 from app.collaboration import note_connections
 from app.database import async_session_factory, get_async_session
 from app.dependencies import get_current_user, get_websocket_user
@@ -45,7 +49,7 @@ class PageCreate(BaseModel):
     title: str = Field(default="Untitled", max_length=255)
     icon: str | None = Field(default=None, max_length=16)
     parent_page_id: str | None = None
-    type: Literal["page", "database", "folder"] = "page"
+    type: Literal["page", "folder"] = "page"
 
     @field_validator("title")
     @classmethod
@@ -59,7 +63,7 @@ class PagePatch(BaseModel):
     content: dict[str, object] | None = None
     parent_page_id: str | None = None
     position: str | None = Field(default=None, min_length=1, max_length=255)
-    type: Literal["page", "database", "folder"] | None = None
+    type: Literal["page", "folder"] | None = None
     is_template: bool | None = None
     cover: str | None = Field(default=None, max_length=512)
     properties: dict[str, object] | None = None
@@ -89,7 +93,8 @@ class PageResponse(BaseModel):
     parent_page_id: str | None
     title: str
     icon: str | None
-    content: dict[str, object]
+    # None only in the summary list (`GET /pages?content=false`): "not loaded", never "empty".
+    content: dict[str, object] | None
     position: str
     type: str
     is_template: bool
@@ -190,6 +195,7 @@ class SearchResultResponse(BaseModel):
     icon: str | None
     page_type: str | None = None
     parent_title: str | None = None
+    snippet: str | None = None
 
 
 async def _owned_page(
@@ -222,51 +228,84 @@ async def _editable_page(page_id: str, user: User, session: AsyncSession) -> Pag
     return page
 
 
-async def _page_response(page: Page, user: User, session: AsyncSession) -> PageResponse:
-    role = await effective_role("page", page.id, page.user_id, user.id, session)
-    assert role is not None
-    owner = await session.scalar(select(User).where(User.id == page.user_id))
-    owner_email = owner.email if owner else None
-    owner_name = owner.username if owner else None
-    collaborators: list[CollaboratorResponse] = []
-    if role == "owner":
-        rows = await session.execute(
-            select(ResourceShare, User)
-            .join(User, User.id == ResourceShare.recipient_user_id)
-            .where(ResourceShare.resource_type == "page", ResourceShare.resource_id == page.id)
-            .order_by(User.email)
+async def _page_responses(
+    pages: list[Page], user: User, session: AsyncSession, *, include_content: bool = True
+) -> list[PageResponse]:
+    """Serialize pages with sharing details, in a fixed number of queries for any count."""
+    if not pages:
+        return []
+    owners = {
+        owner.id: owner
+        for owner in await session.scalars(
+            select(User).where(User.id.in_({page.user_id for page in pages}))
         )
-        collaborators = [
+    }
+    collaborators: dict[str, list[CollaboratorResponse]] = {}
+    own_roles: dict[str, str] = {}
+    for share, recipient in await session.execute(
+        select(ResourceShare, User)
+        .join(User, User.id == ResourceShare.recipient_user_id)
+        .where(
+            ResourceShare.resource_type == "page",
+            ResourceShare.resource_id.in_([page.id for page in pages]),
+        )
+        .order_by(User.email)
+    ):
+        collaborators.setdefault(share.resource_id, []).append(
             CollaboratorResponse(user_id=recipient.id, email=recipient.email, role=share.role)
-            for share, recipient in rows
-        ]
-    parent_page_id = page.parent_page_id
-    if parent_page_id and page.user_id != user.id:
-        parent = await session.get(Page, parent_page_id)
-        if parent is None or not await effective_role(
-            "page", parent.id, parent.user_id, user.id, session
-        ):
-            # A per-note grant does not expose the owner's private tree.
-            parent_page_id = None
-    return PageResponse(
-        id=page.id,
-        parent_page_id=parent_page_id,
-        title=page.title,
-        icon=page.icon,
-        content=page.content,
-        position=page.position,
-        type=page.type,
-        is_template=page.is_template,
-        cover=page.cover,
-        properties=page.properties,
-        created_at=page.created_at,
-        updated_at=page.updated_at,
-        deleted_at=page.deleted_at,
-        effective_role=role,
-        owner_email=owner_email,
-        owner_name=owner_name,
-        collaborators=collaborators,
-    )
+        )
+        if recipient.id == user.id:
+            own_roles[share.resource_id] = share.role
+    foreign_parents = {
+        page.parent_page_id for page in pages if page.parent_page_id and page.user_id != user.id
+    }
+    visible_parents: set[str] = set()
+    if foreign_parents:
+        readable = await shared_ids("page", user.id, session)
+        visible_parents = set(
+            await session.scalars(
+                select(Page.id).where(
+                    Page.id.in_(foreign_parents),
+                    (Page.user_id == user.id) | Page.id.in_(readable),
+                )
+            )
+        )
+
+    responses = []
+    for page in pages:
+        owned = page.user_id == user.id
+        role = "owner" if owned else own_roles.get(page.id)
+        assert role is not None
+        owner = owners.get(page.user_id)
+        responses.append(
+            PageResponse(
+                id=page.id,
+                # A per-note grant does not expose the owner's private tree.
+                parent_page_id=page.parent_page_id
+                if owned or page.parent_page_id in visible_parents
+                else None,
+                title=page.title,
+                icon=page.icon,
+                content=page.content if include_content else None,
+                position=page.position,
+                type=page.type,
+                is_template=page.is_template,
+                cover=page.cover,
+                properties=page.properties,
+                created_at=page.created_at,
+                updated_at=page.updated_at,
+                deleted_at=page.deleted_at,
+                effective_role=cast(ResourceRole, role),
+                owner_email=owner.email if owner else None,
+                owner_name=owner.username if owner else None,
+                collaborators=collaborators.get(page.id, []) if owned else [],
+            )
+        )
+    return responses
+
+
+async def _page_response(page: Page, user: User, session: AsyncSession) -> PageResponse:
+    return (await _page_responses([page], user, session))[0]
 
 
 async def _node_details(
@@ -472,16 +511,32 @@ def _plain_text(value: object) -> str:
 async def list_pages(
     user: User = Depends(get_current_user),
     session: AsyncSession = Depends(get_async_session),
+    content: Annotated[bool, Query(description="false: the tree without documents")] = True,
 ) -> list[PageResponse]:
     ids = await shared_ids("page", user.id, session)
-    pages = list(
-        await session.scalars(
-            select(Page)
-            .where((Page.user_id == user.id) | Page.id.in_(ids), Page.deleted_at.is_(None))
-            .order_by(Page.parent_page_id, Page.position, Page.created_at)
+    query = (
+        select(Page)
+        .where(
+            (Page.user_id == user.id) | Page.id.in_(ids),
+            Page.deleted_at.is_(None),
+            # One page a day would bury the tree; the diary lists its own.
+            Page.type != "diary",
         )
+        .order_by(Page.parent_page_id, Page.position, Page.created_at)
     )
-    return [await _page_response(page, user, session) for page in pages]
+    if not content:
+        query = query.options(defer(Page.content))
+    pages = list(await session.scalars(query))
+    return await _page_responses(pages, user, session, include_content=content)
+
+
+def _snippet(text: str, needle: str, radius: int = 60) -> str | None:
+    """The text around the first match, or None when the body does not match."""
+    at = text.casefold().find(needle)
+    if at < 0:
+        return None
+    start, end = max(0, at - radius), min(len(text), at + len(needle) + radius)
+    return f"{'…' if start else ''}{text[start:end].strip()}{'…' if end < len(text) else ''}"
 
 
 async def _delete_page_links(ids: set[str], session: AsyncSession) -> None:
@@ -498,7 +553,7 @@ async def _delete_page_links(ids: set[str], session: AsyncSession) -> None:
 
 
 async def _purge_pages(ids: set[str], session: AsyncSession) -> None:
-    """Hard-delete pages with their links and database schema. No commit."""
+    """Hard-delete pages with their links. No commit."""
     if not ids:
         return
     # Detach any live children before their parent disappears.
@@ -508,6 +563,7 @@ async def _purge_pages(ids: set[str], session: AsyncSession) -> None:
         .values(parent_page_id=None)
     )
     await _delete_page_links(ids, session)
+    # Leftovers of the retired database pages still reference their page.
     await session.execute(delete(DatabaseProperty).where(DatabaseProperty.page_id.in_(ids)))
     await session.execute(delete(DatabaseView).where(DatabaseView.page_id.in_(ids)))
     await session.execute(delete(Page).where(Page.id.in_(ids)))
@@ -548,25 +604,35 @@ async def search_nodes(
     shared_page_ids = await shared_ids("page", user.id, session)
     pages = list(
         await session.scalars(
-            select(Page).where(
+            select(Page)
+            .where(
                 (Page.user_id == user.id) | Page.id.in_(shared_page_ids),
                 Page.deleted_at.is_(None),
             )
+            .order_by(Page.updated_at.desc())
         )
     )
     titles_by_id = {page.id: page.title for page in pages}
-    results = [
-        SearchResultResponse(
-            type="page",
-            id=page.id,
-            title=page.title,
-            icon=page.icon,
-            page_type=page.type,
-            parent_title=titles_by_id.get(page.parent_page_id) if page.parent_page_id else None,
+    title_hits: list[SearchResultResponse] = []
+    body_hits: list[SearchResultResponse] = []
+    for page in pages:
+        snippet = _snippet(" ".join(_plain_text(page.content).split()), needle)
+        in_title = needle in page.title.casefold()
+        if not in_title and snippet is None:
+            continue
+        (title_hits if in_title else body_hits).append(
+            SearchResultResponse(
+                type="page",
+                id=page.id,
+                title=page.title,
+                icon=page.icon,
+                page_type=page.type,
+                parent_title=titles_by_id.get(page.parent_page_id) if page.parent_page_id else None,
+                snippet=snippet,
+            )
         )
-        for page in pages
-        if needle in f"{page.title} {_plain_text(page.content)}".casefold()
-    ]
+    # Best matches first: titles, then bodies, newest edit first within each.
+    results = title_hits + body_hits
     shared_calendar_ids = await shared_ids("calendar", user.id, session)
     events = await session.scalars(
         select(CalendarEvent)
@@ -625,6 +691,7 @@ async def patch_page(
     data: PagePatch,
     user: User = Depends(get_current_user),
     session: AsyncSession = Depends(get_async_session),
+    x_client_id: Annotated[str | None, Header(max_length=64)] = None,
 ) -> PageResponse:
     page = await _editable_page(page_id, user, session)
     values = data.model_dump(exclude_unset=True)
@@ -649,7 +716,11 @@ async def patch_page(
         key: getattr(page, key) for key in ("title", "icon", "cover", "content") if key in values
     }
     if live_update:
-        await note_connections.send_others(page.id, None, {"type": "page", "page": live_update})
+        # `origin` lets the tab that made the edit ignore its own echo, which would
+        # otherwise land on top of whatever was typed since.
+        await note_connections.send_others(
+            page.id, None, {"type": "page", "page": live_update, "origin": x_client_id}
+        )
     return await _page_response(page, user, session)
 
 
@@ -687,6 +758,73 @@ async def append_page_content(
         page.id, None, {"type": "page", "page": {"content": page.content}}
     )
     return await _page_response(page, user, session)
+
+
+def _remap_ids(value: dict[str, object], mapping: dict[str, str]) -> dict[str, object]:
+    """Rewrite every occurrence of an old id inside a JSON blob.
+
+    Ids are UUID strings, so plain text replacement is unambiguous. This keeps
+    mentions between the copied pages pointing at the copies, not the originals.
+    """
+    text = json.dumps(value)
+    for old, new in mapping.items():
+        text = text.replace(old, new)
+    result: dict[str, object] = json.loads(text)
+    return result
+
+
+@router.post("/pages/{page_id}/duplicate", response_model=PageResponse, status_code=201)
+async def duplicate_page(
+    page_id: str,
+    user: User = Depends(get_current_user),
+    session: AsyncSession = Depends(get_async_session),
+) -> Page:
+    """Deep-copy a page and everything under it.
+
+    Powers both plain duplication and "Use template" — the copy is never a
+    template itself.
+    """
+    original = await _owned_page(page_id, user, session)
+    subtree_ids = await _descendant_ids(original, user, session)
+    originals = list(
+        await session.scalars(
+            select(Page).where(Page.id.in_(subtree_ids), Page.deleted_at.is_(None))
+        )
+    )
+    page_map = {page.id: str(uuid4()) for page in originals}
+    sibling_count = await session.scalar(
+        select(func.count(Page.id)).where(
+            Page.user_id == user.id, Page.parent_page_id == original.parent_page_id
+        )
+    )
+    clones: list[Page] = []
+    for page in originals:
+        is_root = page.id == original.id
+        clone = Page(
+            id=page_map[page.id],
+            user_id=user.id,
+            parent_page_id=(
+                original.parent_page_id if is_root else page_map.get(page.parent_page_id or "")
+            ),
+            title=page.title,
+            icon=page.icon,
+            cover=page.cover,
+            # A copied diary entry is just a note: the day keeps its one original.
+            type="page" if page.type == "diary" else page.type,
+            is_template=False,
+            content=_remap_ids(page.content, page_map),
+            properties=dict(page.properties),
+            position=f"a{sibling_count or 0:08d}" if is_root else page.position,
+        )
+        session.add(clone)
+        clones.append(clone)
+    await session.flush()
+    for clone in clones:
+        await _sync_mentions(clone, clone.content, user, session)
+    await session.commit()
+    root = await session.get(Page, page_map[original.id])
+    assert root is not None
+    return root
 
 
 @router.delete("/pages/{page_id}", status_code=204)

@@ -1,5 +1,6 @@
 import { useCallback, useRef, useState } from 'react'
 import { apiCall, apiErrorMessage } from '../../lib/api'
+import { announceAssistantChange } from '../../lib/assistant'
 
 export type Conversation = {
   id: string
@@ -227,6 +228,7 @@ export function useAssistantChat() {
       )
     } finally {
       setIsStreaming(false)
+      announceAssistantChange()
     }
   }, [])
 
@@ -263,12 +265,18 @@ export function useAssistantChat() {
   const sendMessage = useCallback(
     async (
       content: string,
-      meta?: { displayContent?: string; imageUrl?: string },
+      meta?: {
+        displayContent?: string
+        imageUrl?: string
+        /** Leave the open conversation and start another one. */
+        newConversation?: boolean
+      },
     ) => {
       const trimmed = content.trim()
       if (!trimmed || isStreaming) return
       setError(null)
-      let id = conversationId
+      if (meta?.newConversation) startConversation()
+      let id = meta?.newConversation ? null : conversationId
       try {
         if (!id) {
           const response = await requireOk(
@@ -309,7 +317,7 @@ export function useAssistantChat() {
         setIsStreaming(false)
       }
     },
-    [consumeStream, conversationId, isStreaming],
+    [consumeStream, conversationId, isStreaming, startConversation],
   )
 
   const continueAction = useCallback(

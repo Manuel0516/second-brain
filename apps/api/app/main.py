@@ -21,11 +21,12 @@ from app.routes import (
     auth,
     calendar,
     connect,
-    databases,
     device,
+    diary,
     files,
     fitness,
     food,
+    goals,
     integrations,
     notes,
     settings,
@@ -96,12 +97,13 @@ app.include_router(ai.router)
 app.include_router(auth.router)
 app.include_router(calendar.router)
 app.include_router(device.router)
+app.include_router(diary.router)
 app.include_router(notes.router)
-app.include_router(databases.router)
 app.include_router(settings.router)
 app.include_router(files.router)
 app.include_router(fitness.router)
 app.include_router(food.router)
+app.include_router(goals.router)
 app.include_router(wardrobe.router)
 app.include_router(wardrobe_ai.router)
 app.include_router(admin.router)

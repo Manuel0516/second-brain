@@ -6,10 +6,12 @@ export interface Page {
   id: string
   title: string
   icon: string | null
-  content: JSONContent
+  /** null: not loaded yet — never treat it as an empty note. */
+  content: JSONContent | null
   parent_page_id: string | null
   position: string
-  type: 'page' | 'database' | 'folder'
+  /** diary: the text of a diary entry, listed in the Diary instead of here. */
+  type: 'page' | 'folder' | 'diary'
   is_template: boolean
   cover: string | null
   properties: Record<string, unknown>
@@ -26,48 +28,6 @@ export interface Page {
   }>
 }
 
-export type PropertyType =
-  | 'text'
-  | 'number'
-  | 'select'
-  | 'multi_select'
-  | 'date'
-  | 'checkbox'
-  | 'url'
-  | 'relation'
-
-export interface DatabaseProperty {
-  id: string
-  page_id: string
-  name: string
-  type: PropertyType
-  config: { options?: string[] }
-  position: string
-}
-
-export type ViewType = 'table' | 'list' | 'board' | 'calendar' | 'gallery'
-
-export interface ViewConfig {
-  group_by?: string
-  date_by?: string
-  sort?: { property: string; dir: 'asc' | 'desc' }
-  filters?: PropertyFilter[]
-}
-
-export interface PropertyFilter {
-  property: string
-  equals: unknown
-}
-
-export interface DatabaseView {
-  id: string
-  page_id: string
-  name: string
-  type: ViewType
-  config: ViewConfig
-  position: string
-}
-
 export interface Backlink {
   id: string
   source_type: NodeType
@@ -81,6 +41,8 @@ export interface SearchResult {
   id: string
   type: NodeType
   title: string
+  icon?: string | null
+  snippet?: string | null
   parent_title?: string | null
 }
 

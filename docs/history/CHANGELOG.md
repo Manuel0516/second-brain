@@ -7,6 +7,9 @@ Entries are numbered sequentially. Add new entries at the top.
 
 | #                                                                       | Title                                                                                                  | Date       | Status                     |
 | ----------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ | ---------- | -------------------------- |
+| [0290](0290-goals.md) | Goals: life goals by category, linked with Fitness | 2026-12-28 | accepted |
+| [0289](0289-diary.md) | Diary: entries, outfit of the day, evening check-in, and pattern discovery | 2026-12-28 | accepted |
+| [0288](0288-notes-smooth-writing-and-search.md) | Smooth Notes: one save queue, new title/emoji/search; database pages removed | 2026-12-28 | accepted |
 | [0287](0287-mcp-event-emoji-and-color.md) | ChatGPT can set event emojis and colors | 2026-12-05 | accepted |
 | [0286](0286-chatgpt-confirms-writes-and-checklist-notes.md) | ChatGPT confirms ordinary writes; checklist notes | 2026-12-05 | accepted |
 | [0285](0285-built-in-mcp-oauth-and-chatgpt-tunnel.md) | Built-in MCP OAuth sign-in and ChatGPT tunnel | 2026-12-05 | accepted |

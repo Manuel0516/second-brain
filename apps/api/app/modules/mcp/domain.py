@@ -19,7 +19,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.models import AIAction, AIConversation, AIMemory, AIMessage, Page, SetEntry, User
 from app.modules.ai import memory, search
 from app.modules.mcp import schemas as s
-from app.routes import calendar, databases, fitness, food, notes, wardrobe
+from app.routes import calendar, diary, fitness, food, notes, wardrobe
 
 STOCKHOLM = ZoneInfo("Europe/Stockholm")
 JSON = dict[str, Any]
@@ -512,6 +512,16 @@ async def removed(id: Any, call: Awaitable[Any]) -> JSON:
 Write = Callable[[Any, AsyncSession, User], Awaitable[JSON]]
 
 
+async def save_diary_entry(p: Any, db: AsyncSession, user: User) -> JSON:
+    if p.entry_id:
+        row = await diary.patch_entry(p.entry_id, p.changes, user, db)
+    else:
+        created = diary.EntryCreate(date=p.day, **p.changes.model_dump(exclude_unset=True))
+        row = await diary.create_entry(created, user, db)
+    # The entry is included as text; the editor document would only repeat it.
+    return row.model_dump(mode="json", exclude={"content", "excerpt"})
+
+
 async def update_note(p: Any, db: AsyncSession, user: User) -> JSON:
     changes = p.changes.model_dump(mode="json", exclude_unset=True)
     return dumped(await notes.patch_page(str(p.id), notes.PagePatch(**changes), user, db))
@@ -559,23 +569,7 @@ APP_WRITES: dict[str, Write] = {
     "restore_note": lambda p, db, u: _dump(notes.restore_page(str(p.id), u, db)),
     "create_link": lambda p, db, u: _out(notes.LinkResponse, notes.create_link(p.link, u, db)),
     "delete_link": lambda p, db, u: removed(p.id, notes.delete_link(str(p.id), u, db)),
-    "create_database_property": lambda p, db, u: _out(
-        databases.PropertyResponse,
-        databases.create_property(str(p.database_id), p.property, u, db),
-    ),
-    "update_database_property": lambda p, db, u: _out(
-        databases.PropertyResponse, databases.patch_property(str(p.id), p.changes, u, db)
-    ),
-    "delete_database_property": lambda p, db, u: removed(
-        p.id, databases.delete_property(str(p.id), u, db)
-    ),
-    "create_database_view": lambda p, db, u: _out(
-        databases.ViewResponse, databases.create_view(str(p.database_id), p.view, u, db)
-    ),
-    "update_database_view": lambda p, db, u: _out(
-        databases.ViewResponse, databases.patch_view(str(p.id), p.changes, u, db)
-    ),
-    "delete_database_view": lambda p, db, u: removed(p.id, databases.delete_view(str(p.id), u, db)),
+    "save_diary_entry": save_diary_entry,
     "create_exercise": lambda p, db, u: _out(
         fitness.ExerciseResponse, fitness.create_exercise(p.exercise, u, db)
     ),

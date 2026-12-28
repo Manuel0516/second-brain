@@ -184,11 +184,28 @@ Notes/pages module. Nested page tree (Notion-style).
 | icon | String(16)? | Emoji icon shown in the tree and page header. |
 | content | JSON | Tiptap v3 JSON document. The full block content of the page. |
 | position | String(255) | Fractional index string for ordering sibling pages. |
-| type | String(16) | "page" or "database". A database's records are its child pages. |
+| type | String(16) | "page", "folder", or "diary" (the text of a `diary_entries` row; left out of the page tree). |
 | is_template | Boolean | Template flag; "Use template" duplicates the subtree (copy is never a template). |
 | cover | String(512)? | Cover preset token (e.g. "gradient:3") or image URL. No FK. |
-| properties | JSON | Record property values keyed by `database_properties.id`. |
+| properties | JSON | Small machine-readable facts: `second_brain_kind` and its fields on ChatGPT-managed records. |
 | deleted_at | DateTime? | Soft delete. Null = active. Set = in trash. Purged 30 days after deletion when the trash view is opened. |
+
+---
+
+### `diary_entries`
+What a diary entry says about its day. One row per page of type "diary", made only when the user
+writes, rates or saves something. A day can have several, or none.
+
+| Column | Type | Description |
+|--------|------|-------------|
+| page_id | UUID PK, FK | The entry's page (cascade). It holds the text, and its `deleted_at` decides whether the entry exists. |
+| user_id | UUID FK | Owner (cascade). Indexed together with `date`. |
+| date | Date | The day it is about, in the user's timezone; "today" lasts until 04:00. |
+| mood / energy / focus / stress | Integer? | 1–5, checked in the API. Null = not rated. Stress 5 = very stressed. |
+| sleep_hours | Float? | Hours slept the night before that day. |
+| weather | JSON? | Copied from Open-Meteo once the day is over. |
+
+Events, training, food and outfits are not copied here: they are read from their own tables.
 
 ---
 
@@ -222,7 +239,7 @@ search, and browser PDF export.
 ---
 
 ### `database_properties`
-Schema columns of a database page (`pages.type = "database"`).
+**Retired (migration 042).** Nothing reads or writes this table; rows from former database pages are kept.
 
 | Column | Type | Description |
 |--------|------|-------------|
@@ -235,7 +252,7 @@ Schema columns of a database page (`pages.type = "database"`).
 ---
 
 ### `database_views`
-Saved views of a database page.
+**Retired (migration 042).** Kept for the same reason as `database_properties`.
 
 | Column | Type | Description |
 |--------|------|-------------|
@@ -485,6 +502,8 @@ Per-day quick-log totals for water, vegetables, and fruit outside meals. One row
 | 029 | `device_grants` — OAuth-style device authorization for the Telegram bot |
 | 030 | `ai_tools` — declarative spec tools the agent can create/enable/disable for itself |
 | 031 | `ai_memories.category` — fact/profile/preference/correction memory categorization |
+| 042 | Database pages retired: `pages.type` 'database' becomes 'folder'; schema tables kept, unused |
+| 043 | `diary_entries` — ratings, sleep and weather per diary page |
 
 Always check `alembic current` before writing a new migration.
 

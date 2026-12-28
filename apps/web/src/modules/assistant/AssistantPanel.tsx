@@ -7,6 +7,7 @@ import {
   type FormEvent,
 } from 'react'
 import { apiCall, apiErrorMessage } from '../../lib/api'
+import { onAskAssistant } from '../../lib/assistant'
 import { uploadFile, type FileUpload } from '../food/api'
 import { ConfirmCard } from './ConfirmCard'
 import { renderMarkdown } from './markdown'
@@ -173,7 +174,7 @@ export function AssistantPanel() {
   const [uploadingPhoto, setUploadingPhoto] = useState(false)
   const [photoError, setPhotoError] = useState<string | null>(null)
   const chat = useAssistantChat()
-  const { loadConversation, pendingConfirmations } = chat
+  const { loadConversation, pendingConfirmations, sendMessage } = chat
 
   const close = useCallback(() => {
     setOpen(false)
@@ -200,6 +201,20 @@ export function AssistantPanel() {
       setLoadingConversations(false)
     }
   }, [])
+
+  useEffect(
+    () =>
+      onAskAssistant((prompt) => {
+        setOpen(true)
+        setMobileChatVisible(true)
+        setAttachedPhoto(null)
+        setLastPrompt(prompt)
+        void sendMessage(prompt, { newConversation: true }).then(
+          loadConversations,
+        )
+      }),
+    [loadConversations, sendMessage],
+  )
 
   useEffect(() => {
     if (!handoff.conversationId) return

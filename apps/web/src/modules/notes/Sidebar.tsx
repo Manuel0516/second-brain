@@ -31,6 +31,9 @@ export interface SidebarProps {
   pages: Page[]
   selectedId?: string
   onSelect: (id: string) => void
+  /** The pointer rests on a row: a good moment to load its document. */
+  onPrefetch?: (id: string) => void
+  onSearch?: () => void
   onCreate: (parentId: string | null, type?: Page['type']) => void
   onRename: (id: string, title: string) => void
   onSetType?: (id: string, type: Page['type']) => void
@@ -47,6 +50,8 @@ export function Sidebar({
   pages,
   selectedId,
   onSelect,
+  onPrefetch,
+  onSearch,
   onCreate,
   onRename,
   onSetType,
@@ -89,17 +94,10 @@ export function Sidebar({
   const suppressMenuClickRef = useRef<string | null>(null)
 
   const children = useMemo(() => {
-    const byId = new Map(pages.map((page) => [page.id, page]))
     const map = new Map<string | null, Page[]>()
     for (const page of pages) {
-      // Database records live inside their database view, not in the tree;
-      // templates live in their own sidebar section.
-      if (
-        page.is_template ||
-        (page.parent_page_id &&
-          byId.get(page.parent_page_id)?.type === 'database')
-      )
-        continue
+      // Templates live in their own sidebar section.
+      if (page.is_template) continue
       const siblings = map.get(page.parent_page_id) ?? []
       siblings.push(page)
       map.set(page.parent_page_id, siblings)
@@ -411,6 +409,7 @@ export function Sidebar({
             <button
               type="button"
               className="notes-tree-title"
+              onPointerEnter={() => onPrefetch?.(page.id)}
               onClick={() => onSelect(page.id)}
             >
               {page.icon ? (
@@ -503,7 +502,6 @@ export function Sidebar({
                       }
                       options={[
                         { value: 'page', label: 'Page' },
-                        { value: 'database', label: 'Database' },
                         { value: 'folder', label: 'Folder' },
                       ]}
                     />
@@ -667,6 +665,32 @@ export function Sidebar({
         </div>
       }
     >
+      {onSearch && (
+        <button
+          type="button"
+          className="notes-search-trigger"
+          aria-keyshortcuts="Control+K Meta+K"
+          onClick={onSearch}
+        >
+          <svg
+            width="14"
+            height="14"
+            viewBox="0 0 20 20"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.6"
+            strokeLinecap="round"
+            aria-hidden="true"
+          >
+            <circle cx="9" cy="9" r="5.5" />
+            <path d="M13.2 13.2L17 17" />
+          </svg>
+          Search
+          <kbd aria-hidden="true">
+            {/Mac|iPhone|iPad/.test(navigator.userAgent) ? '⌘K' : 'Ctrl K'}
+          </kbd>
+        </button>
+      )}
       <div className="notes-tree" role="tree" ref={treeRef}>
         {renderLevel(null, 0)}
       </div>

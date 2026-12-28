@@ -4,6 +4,7 @@ import { logoAssetFor } from '../lib/appearance'
 export type ActiveRail =
   | 'calendar'
   | 'notes'
+  | 'diary'
   | 'fitness'
   | 'food'
   | 'wardrobe'
@@ -37,6 +38,21 @@ const IconNotes = () => (
   >
     <path d="M5 2.5h7.5l3 3v12a.5.5 0 01-.5.5H5a.5.5 0 01-.5-.5v-15A.5.5 0 015 2.5z" />
     <path d="M12.5 2.5v3h3M7.5 9.5h5M7.5 12.5h5" />
+  </svg>
+)
+const IconDiary = () => (
+  <svg
+    width="17"
+    height="17"
+    viewBox="0 0 20 20"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="1.6"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+  >
+    <path d="M10 5.2C8.4 3.9 6 3.4 3 3.5v11.6c3-.1 5.4.4 7 1.7 1.6-1.3 4-1.8 7-1.7V3.5c-3-.1-5.4.4-7 1.7z" />
+    <path d="M10 5.2v11.6" />
   </svg>
 )
 const IconFinance = () => (
@@ -178,6 +194,13 @@ export function AppRail({ active, onNavigate }: Props) {
         onClick={() => nav('/notes')}
       >
         <IconNotes />
+      </RailBtn>
+      <RailBtn
+        active={active === 'diary'}
+        title="Diary"
+        onClick={() => nav('/diary')}
+      >
+        <IconDiary />
       </RailBtn>
       <RailBtn
         active={active === 'fitness'}

@@ -1,12 +1,15 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { useNavigate, useParams } from 'react-router-dom'
+import { Navigate, useNavigate, useParams } from 'react-router-dom'
 import { AppRail } from '../../components/AppRail'
 import { ConfirmDialog } from '../../components/ConfirmDialog'
 import { notesApi } from './api'
 import { CreatePageMenu } from './CreatePageMenu'
 import { Sidebar } from './Sidebar'
+import { PageGlyph } from './PageGlyph'
 import { PageView } from './PageView'
 import { TrashView } from './TrashView'
+import { QuickSearch, editedAgo, recentPages } from './QuickSearch'
+import { usePages } from './usePages'
 import type { Page } from './types'
 import './notes.css'
 
@@ -59,9 +62,22 @@ function NotesSkeleton({ type }: { type: 'overview' | 'page' }) {
 export function Notes() {
   const navigate = useNavigate()
   const { pageId } = useParams<{ pageId: string }>()
-  const [pages, setPages] = useState<Page[]>([])
+  const {
+    pages,
+    addPage,
+    removePages,
+    loading,
+    error,
+    setError,
+    refreshList,
+    loadPage,
+    patchPage,
+    applyRemotePatch,
+  } = usePages(pageId)
+  /** The page created in this visit, whose title should take the caret. */
+  const [newPageId, setNewPageId] = useState<string | null>(null)
+  const [searchOpen, setSearchOpen] = useState(false)
   const [trash, setTrash] = useState<Page[] | null>(null)
-  const [loading, setLoading] = useState(true)
   const [isMobile, setIsMobile] = useState(
     () => typeof window !== 'undefined' && window.innerWidth <= 640,
   )
@@ -71,7 +87,6 @@ export function Notes() {
   const [sidebarOpen, setSidebarOpen] = useState(
     () => typeof window === 'undefined' || window.innerWidth > 800,
   )
-  const [error, setError] = useState('')
   const [pendingDelete, setPendingDelete] = useState<Page | null>(null)
   const [createMenu, setCreateMenu] = useState<'topbar' | null>(null)
   const newPageRef = useRef<HTMLButtonElement>(null)
@@ -86,23 +101,28 @@ export function Notes() {
   useEffect(() => () => window.clearTimeout(toastTimer.current), [])
 
   useEffect(() => {
-    let active = true
-    notesApi
-      .list()
-      .then((result) => {
-        if (active) setPages(result)
-      })
-      .catch((reason) => {
-        if (active)
-          setError(
-            reason instanceof Error ? reason.message : 'Could not load pages',
-          )
-      })
-      .finally(() => active && setLoading(false))
-    return () => {
-      active = false
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (!(event.metaKey || event.ctrlKey) || event.altKey || event.shiftKey)
+        return
+      if (event.key.toLowerCase() !== 'k') return
+      event.preventDefault()
+      setSearchOpen((open) => !open)
     }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
   }, [])
+
+  const openPage = useCallback(
+    (id: string) => {
+      setTrash(null)
+      navigate(`/notes/${id}`)
+    },
+    [navigate],
+  )
+  const openEvent = useCallback(
+    (id: string) => navigate('/calendar', { state: { openEventId: id } }),
+    [navigate],
+  )
   useEffect(() => {
     const drawer = window.matchMedia('(max-width: 800px)')
     const updateDrawer = () => {
@@ -135,14 +155,15 @@ export function Notes() {
   const createPage = async (
     parentId: string | null,
     type: Page['type'] = 'page',
+    title = 'Untitled',
   ): Promise<Page | null> => {
     try {
       const page = await notesApi.create({
         parent_page_id: parentId,
-        title: 'Untitled',
+        title,
         type,
       })
-      setPages((current) => [...current, page])
+      addPage(page)
       return page
     } catch (reason) {
       setError(
@@ -155,56 +176,21 @@ export function Notes() {
   const create = async (
     parentId: string | null,
     type: Page['type'] = 'page',
+    title?: string,
   ) => {
-    const page = await createPage(parentId, type)
+    const page = await createPage(parentId, type, title)
     if (page) {
-      setTrash(null)
-      navigate(`/notes/${page.id}`)
+      setNewPageId(page.id)
+      openPage(page.id)
     }
   }
-
-  const patchPage = async (
-    id: string,
-    input: Parameters<typeof notesApi.patch>[1],
-  ) => {
-    setPages((current) =>
-      current.map((page) => (page.id === id ? { ...page, ...input } : page)),
-    )
-    try {
-      const saved = await notesApi.patch(id, input)
-      // Keep the local content reference: the server echoes what we sent but
-      // re-serialized, and swapping it would churn (or reset) the open editor
-      // after every autosave — the checkbox jank on mobile.
-      setPages((current) =>
-        current.map((page) =>
-          page.id === id ? { ...saved, content: page.content } : page,
-        ),
-      )
-    } catch (reason) {
-      setError(reason instanceof Error ? reason.message : 'Could not save page')
-      throw reason
-    }
-  }
-
-  const applyRemotePatch = useCallback(
-    (
-      id: string,
-      input: Partial<Pick<Page, 'title' | 'icon' | 'cover' | 'content'>>,
-    ) => {
-      setPages((current) =>
-        current.map((page) => (page.id === id ? { ...page, ...input } : page)),
-      )
-    },
-    [],
-  )
 
   const applyTemplate = async (id: string) => {
     try {
       const copy = await notesApi.duplicate(id)
       // The copy brings a whole subtree — refetch to pick it all up.
-      setPages(await notesApi.list())
-      setTrash(null)
-      navigate(`/notes/${copy.id}`)
+      await refreshList()
+      openPage(copy.id)
     } catch (reason) {
       setError(
         reason instanceof Error ? reason.message : 'Could not use template',
@@ -229,19 +215,25 @@ export function Notes() {
     const id = pendingDelete.id
     try {
       await notesApi.remove(id)
-      setPages((current) =>
-        current.filter(
-          (page) => page.id !== id && !isChildOf(page, id, current),
-        ),
+      const removed = new Set(
+        pages
+          .filter((page) => page.id === id || isChildOf(page, id, pages))
+          .map((page) => page.id),
       )
       setPendingDelete(null)
-      if (pageId === id) navigate('/notes')
+      if (pageId && removed.has(pageId)) navigate('/notes')
+      removePages(removed)
+      showToast('Moved to trash')
     } catch (reason) {
       setError(
         reason instanceof Error ? reason.message : 'Could not delete page',
       )
     }
   }
+
+  // Search results, mentions and backlinks can point at a diary entry.
+  if (selected?.type === 'diary')
+    return <Navigate to={`/diary/${selected.id}`} replace />
 
   return (
     <div className="notes-shell">
@@ -252,19 +244,19 @@ export function Notes() {
         <Sidebar
           pages={pages}
           selectedId={pageId}
-          onSelect={(id) => {
-            navigate(`/notes/${id}`)
-            setTrash(null)
+          onSelect={openPage}
+          onPrefetch={(id) => {
+            if (pages.find((page) => page.id === id)?.content === null)
+              void loadPage(id)
           }}
+          onSearch={() => setSearchOpen(true)}
           onCreate={(parentId, type) => void create(parentId, type)}
-          onRename={(id, title) => void patchPage(id, { title })}
-          onSetType={(id, type) => void patchPage(id, { type })}
-          onSetTemplate={(id, is_template) =>
-            void patchPage(id, { is_template })
-          }
+          onRename={(id, title) => patchPage(id, { title })}
+          onSetType={(id, type) => patchPage(id, { type })}
+          onSetTemplate={(id, is_template) => patchPage(id, { is_template })}
           onUseTemplate={(id) => void applyTemplate(id)}
           onMove={(id, parent_page_id, position) =>
-            void patchPage(id, { parent_page_id, position })
+            patchPage(id, { parent_page_id, position })
           }
           onDelete={setPendingDelete}
           onOpenTrash={() => void openTrash()}
@@ -335,7 +327,14 @@ export function Notes() {
               <h2
                 className="notes-topbar-title"
                 style={
-                  isMobile ? { textAlign: 'center', flex: 'none' } : undefined
+                  isMobile
+                    ? {
+                        textAlign: 'center',
+                        flex: '0 1 auto',
+                        // Clears the buttons floating on both sides.
+                        margin: '0 40px',
+                      }
+                    : undefined
                 }
               >
                 {trash ? 'Trash' : selected?.title || 'Notes'}
@@ -387,7 +386,7 @@ export function Notes() {
                       (current) =>
                         current?.filter((item) => item.id !== id) ?? [],
                     )
-                    setPages((current) => [...current, page])
+                    addPage(page)
                     showToast('Page restored')
                   })
                 }
@@ -410,40 +409,56 @@ export function Notes() {
                     )
                 }
               />
-            ) : loading ? (
+            ) : loading && !selected ? (
               <NotesSkeleton type={pageId ? 'page' : 'overview'} />
             ) : selected ? (
               <PageView
+                key={selected.id}
                 page={selected}
                 ancestors={ancestors}
-                onPatch={(input) => patchPage(selected.id, input)}
-                onOpenPage={(id) => navigate(`/notes/${id}`)}
                 pages={pages}
                 onPatchPage={patchPage}
+                onRemotePatch={applyRemotePatch}
+                onReload={loadPage}
+                onOpenPage={openPage}
+                onOpenEvent={openEvent}
                 onCreatePage={(parentId) => void createPage(parentId)}
-                onRemotePatch={(input) => applyRemotePatch(selected.id, input)}
+                onError={setError}
+                isNew={selected.id === newPageId}
               />
             ) : (
               <main className="notes-overview" aria-label="All notes">
-                <h1>{loading ? 'Loading…' : 'Notes'}</h1>
-                {!loading &&
-                  (pages.length === 0 ? (
-                    <p className="notes-overview-empty">
-                      No pages yet — create one with “New page” above.
-                    </p>
-                  ) : (
+                <h1>Notes</h1>
+                {pages.length === 0 ? (
+                  <p className="notes-overview-empty">
+                    No pages yet — create one with “New page” above.
+                  </p>
+                ) : (
+                  <>
+                    <RecentPages pages={pages} onOpen={openPage} />
+                    <h2>All pages</h2>
                     <OverviewTree
                       pages={pages}
                       parentId={null}
                       depth={0}
-                      onOpen={(id) => navigate(`/notes/${id}`)}
+                      onOpen={openPage}
                     />
-                  ))}
+                  </>
+                )}
               </main>
             )}
           </section>
         </div>
       </div>
+      {searchOpen && (
+        <QuickSearch
+          pages={pages}
+          onOpenPage={openPage}
+          onOpenEvent={openEvent}
+          onCreate={(title) => void create(null, 'page', title)}
+          onClose={() => setSearchOpen(false)}
+        />
+      )}
       {toast && (
         <div className="notes-toast" role="status">
           {toast}
@@ -471,6 +486,36 @@ function isChildOf(page: Page, ancestorId: string, pages: Page[]): boolean {
       null
   }
   return false
+}
+
+/** Front page: jump back into what was edited last. */
+function RecentPages({
+  pages,
+  onOpen,
+}: {
+  pages: Page[]
+  onOpen: (id: string) => void
+}) {
+  const recent = recentPages(pages, 6)
+  if (!recent.length) return null
+  return (
+    <>
+      <h2>Recent</h2>
+      <div className="notes-recent">
+        {recent.map((page) => (
+          <button key={page.id} type="button" onClick={() => onOpen(page.id)}>
+            <span className="notes-recent-icon" aria-hidden="true">
+              <PageGlyph page={page} />
+            </span>
+            <span className="notes-overview-title">
+              {page.title || 'Untitled'}
+            </span>
+            <small>{editedAgo(page)}</small>
+          </button>
+        ))}
+      </div>
+    </>
+  )
 }
 
 /** Front-page overview: the whole page tree as clickable rows. */

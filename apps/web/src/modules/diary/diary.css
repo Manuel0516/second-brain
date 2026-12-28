@@ -1,0 +1,335 @@
+/* Diary — reuses the Notes shell, page width and editor (notes.css). */
+.diary-topbar {
+  padding-right: 20px;
+}
+.diary-nav {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: 2px;
+  min-height: 0;
+  overflow-y: auto;
+}
+.diary-row {
+  width: 100%;
+  min-height: 34px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: var(--r-md);
+  background: transparent;
+  color: var(--text-secondary);
+  font: 400 13px var(--font-ui);
+  text-align: left;
+  cursor: pointer;
+  transition:
+    background 0.14s ease,
+    color 0.14s ease;
+}
+.diary-row svg,
+.diary-head h1 svg {
+  display: inline-block;
+  margin-right: 4px;
+  color: var(--accent);
+  vertical-align: -0.15em;
+}
+.diary-row:hover {
+  background: var(--bg-raised);
+}
+.diary-row.selected {
+  background: var(--bg-raised);
+  box-shadow: inset 2px 0 var(--accent);
+  color: var(--text-primary);
+}
+.diary-row small {
+  color: var(--text-tertiary);
+  font: 400 11px var(--font-mono);
+}
+.diary-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 18px;
+}
+.diary-head h1 {
+  flex: 1;
+  min-width: min(100%, 220px);
+  margin: 0;
+  font-size: clamp(24px, 4vw, 30px);
+  font-weight: 700;
+  letter-spacing: -0.025em;
+}
+
+.diary-page > h1 {
+  margin: 0;
+  font-size: clamp(24px, 4vw, 30px);
+  font-weight: 700;
+  letter-spacing: -0.025em;
+}
+.diary-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+}
+.diary-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 12px 0 14px;
+}
+.dictate-status {
+  /* Its own line, so the buttons stay where they are. */
+  order: 1;
+  flex-basis: 100%;
+  color: var(--text-tertiary);
+  font-size: 12px;
+}
+.diary-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+/* ── Cards ───────────────────────────────────────────────────────── */
+.diary-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr));
+  align-items: start;
+  gap: 12px;
+  margin: 18px 0;
+}
+.diary-page .cal-card {
+  min-width: 0;
+  align-content: start;
+}
+.diary-cards .cal-card {
+  margin-bottom: 0;
+}
+.diary-rating {
+  display: grid;
+  gap: 6px;
+}
+.diary-rating > div:first-child {
+  display: flex;
+  justify-content: space-between;
+  font-size: 13px;
+}
+.diary-rating small {
+  color: var(--text-tertiary);
+  font-size: 12px;
+}
+.diary-sleep-input {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--text-secondary);
+  font: 400 13px var(--font-ui);
+  text-transform: none;
+  letter-spacing: normal;
+}
+.diary-sleep-input input {
+  width: 76px;
+}
+.diary-observed dl {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+}
+.diary-observed dt {
+  margin-bottom: 4px;
+  color: var(--text-tertiary);
+  font: 600 10px var(--font-mono);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+.diary-observed dd {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: 13px;
+  line-height: 1.5;
+}
+.diary-observed dd .diary-note {
+  margin-top: 6px;
+}
+.diary-observed a {
+  color: var(--accent);
+}
+.diary-observed ul {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.diary-observed li {
+  display: flex;
+  gap: 10px;
+}
+.diary-observed li span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.diary-observed time {
+  flex: 0 0 54px;
+  color: var(--text-tertiary);
+  font: 400 11px / 19px var(--font-mono);
+}
+.diary-page .notes-editor,
+.diary-page .notes-editor .tiptap {
+  min-height: 220px;
+}
+
+/* ── Patterns ────────────────────────────────────────────────────── */
+.diary-finding {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+}
+.diary-note {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+/* ── Entry cards (extends .notes-recent) ─────────────────────────── */
+.diary-entries {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr));
+}
+.diary-entries button {
+  align-content: start;
+  gap: 8px;
+}
+.diary-entries button > span {
+  width: 100%;
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+}
+.diary-entries p {
+  display: -webkit-box;
+  margin: 0;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  color: var(--text-secondary);
+  font-weight: 400;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+/* ── Sidebar ─────────────────────────────────────────────────────── */
+.diary-month {
+  margin: 14px 0;
+}
+.diary-month header {
+  display: flex;
+  align-items: center;
+  margin-bottom: 6px;
+}
+.diary-month h3,
+.diary-nav summary {
+  flex: 1;
+  margin: 0;
+  color: var(--text-tertiary);
+  font: 600 11px var(--font-mono);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+.diary-nav summary {
+  padding: 8px 0;
+  cursor: pointer;
+}
+.diary-month button {
+  position: relative;
+  min-width: 26px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--r-sm);
+  background: transparent;
+  color: var(--text-secondary);
+  font: 400 12px var(--font-ui);
+  cursor: pointer;
+  transition: background 0.14s ease;
+}
+.diary-month button:hover:not(:disabled) {
+  background: var(--bg-raised);
+}
+.diary-month button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.diary-month-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  row-gap: 2px;
+  text-align: center;
+}
+.diary-month-grid > span {
+  color: var(--text-tertiary);
+  font: 400 10px / 22px var(--font-mono);
+}
+.diary-month-grid button.has-entry {
+  color: var(--text-primary);
+  font-weight: 600;
+}
+.diary-month-grid button.has-entry::after {
+  content: '';
+  position: absolute;
+  bottom: 2px;
+  left: calc(50% - 2px);
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+.diary-month-grid button.today {
+  color: var(--accent);
+  font-weight: 600;
+}
+.diary-month-grid button.selected {
+  background: var(--accent-tint);
+}
+
+/* No block handles on small screens: the entry lines up with the rest. */
+@media (max-width: 800px) {
+  .diary-page {
+    width: min(100% - 28px, 720px);
+    padding: 24px 0 96px;
+  }
+  .diary-page .notes-block-gutter {
+    display: none;
+  }
+}
+
+@media (pointer: coarse) {
+  .diary-page .btn,
+  .diary-meta button {
+    min-width: 44px;
+    min-height: 44px;
+  }
+  .diary-page .repeat-segmented button {
+    height: 44px;
+  }
+  .diary-nav summary {
+    padding: 14px 0;
+  }
+  .diary-month button {
+    height: 44px;
+  }
+}
+@media (pointer: coarse) {
+  .diary-row,
+  .diary-topbar .btn,
+  .diary-topbar .notes-nav-btn {
+    min-width: 44px;
+    min-height: 44px;
+  }
+}

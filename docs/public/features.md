@@ -38,10 +38,28 @@ the same connected workflow.
 - Search titles and content across the workspace.
 - Mention other pages and inspect backlinks.
 - Link pages to calendar events and other pages.
-- Create database pages with properties, saved views, filters, and duplication.
+- Find any note or event with Ctrl/⌘ K, and turn pages into reusable templates.
 - Share a page with another account and collaborate through persisted CRDT
   updates.
 - Export a page as PDF.
+
+## Diary
+
+- Rate mood, energy, focus, and stress with one tap each, and note hours slept.
+- Entries exist only when you make them; browse them by day or month.
+- Pick the outfit of the day, and see what the app already knows about it:
+  events, training, food, and weather.
+- Write in the same editor as notes, or dictate with your browser's speech
+  recognition. Reflecting with the assistant is optional.
+- After three weeks, see which patterns stand out from chance, outfits included,
+  always presented as associations rather than causes.
+
+## Goals
+
+- Keep life goals and resolutions in the Diary, in your own categories, from a habit to a big
+  project; only a title is needed.
+- Link a goal to a fitness goal to see its live progress.
+- Check goals off and look back at what you achieved.
 
 ## Fitness
 
@@ -72,7 +90,7 @@ the same connected workflow.
 The assistant opens from every authenticated screen and works against the same
 API used by the interface.
 
-- Ask questions across calendar, notes, fitness, and food data.
+- Ask questions across calendar, notes, diary, fitness, and food data.
 - Create or update records through explicit tools.
 - Require confirmation for writes and higher-risk actions.
 - Review and undo supported actions.

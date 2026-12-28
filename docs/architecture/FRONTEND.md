@@ -20,6 +20,7 @@ apps/web/src/
   modules/             — feature modules (self-contained)
     calendar/          — event grid, sidebar, editor, time logic
     notes/             — page tree, block editor, backlinks
+    diary/             — entries, their day (ratings, outfit, what happened), patterns
     settings/          — settings panels
 
   components/          — shared UI primitives (used by 2+ modules)
@@ -33,6 +34,8 @@ apps/web/src/
 
   lib/
     api.ts             — typed fetch wrapper for all /api calls
+    assistant.ts       — lets a page open the assistant with a prompt, and hear
+                         when it may have changed data
 ```
 
 ---
@@ -47,6 +50,7 @@ Current routes:
 - `/calendar` — protected
 - `/notes` — protected
 - `/notes/:pageId` — protected (deep link to specific page)
+- `/diary/:view?` — protected (nothing = recent; `new`, `patterns`, a month, a day, or an entry id)
 - `/settings` — protected
 - `/settings/:section` — protected
 
@@ -121,7 +125,11 @@ Gestures on touch devices use a state machine in `TimeGrid.tsx` — not ad-hoc t
 modules/notes/
   Notes.tsx          — route shell: pages state, sidebar, topbar, front-page
                        overview tree (no page selected)
+  usePages.ts        — page list + loaded documents, shared with the calendar pane
+  pageSaver.ts       — the only write path for pages: one queue per page
   PageView.tsx       — page canvas: icon, title, block editor, backlinks
+  PageTitle.tsx      — auto-growing title field with its own draft
+  QuickSearch.tsx    — Ctrl/⌘ K search over notes and events
   Sidebar.tsx        — sidebar page tree with drag-to-reorder
   Backlinks.tsx      — backlinks panel at the bottom of each page
   api.ts             — notes-specific API calls

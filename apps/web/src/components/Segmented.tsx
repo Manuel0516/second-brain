@@ -15,13 +15,15 @@ export function Segmented<T extends string>({
   labels,
   ariaLabel,
 }: {
-  value: T
+  /** null: nothing chosen yet. */
+  value: T | null
   options: T[]
   onChange: (value: T) => void
   labels?: Record<string, string>
   ariaLabel?: string
 }) {
-  const index = Math.max(0, options.indexOf(value))
+  const chosen = value === null ? -1 : options.indexOf(value)
+  const index = Math.max(0, chosen)
   const count = options.length
   const buttonRefs = useRef<(HTMLButtonElement | null)[]>([])
 
@@ -55,14 +57,16 @@ export function Segmented<T extends string>({
 
   return (
     <div className="repeat-segmented" role="radiogroup" aria-label={ariaLabel}>
-      <span
-        className="seg-indicator"
-        aria-hidden="true"
-        style={{
-          left: `calc(3px + ${index} * (100% - 6px) / ${count})`,
-          width: `calc((100% - 6px) / ${count})`,
-        }}
-      />
+      {value !== null && (
+        <span
+          className="seg-indicator"
+          aria-hidden="true"
+          style={{
+            left: `calc(3px + ${index} * (100% - 6px) / ${count})`,
+            width: `calc((100% - 6px) / ${count})`,
+          }}
+        />
+      )}
       {options.map((option, i) => {
         const active = value === option
         return (
@@ -74,7 +78,7 @@ export function Segmented<T extends string>({
             type="button"
             role="radio"
             aria-checked={active}
-            tabIndex={active ? 0 : -1}
+            tabIndex={i === index ? 0 : -1}
             className={active ? 'active' : ''}
             onClick={() => onChange(option)}
             onKeyDown={(event) => handleKeyDown(event, i)}

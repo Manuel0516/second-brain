@@ -30,4 +30,7 @@ Status values: `planned`, `in progress`, `verified`.
 - [x] Notes module (rich pages, nesting/trash, event links, mentions, backlinks, search)
 - [x] Notes media & layout (image uploads, bookmark cards, table controls + resizing, multi-column drag layout, text alignment)
 - [x] Notes settings page (list marker schemes) — notes plan fully complete
+- [x] Diary (entries with ratings, outfit of the day, observations from other modules, assistant check-in, patterns)
+- [x] Goals (life goals by category, live progress from Fitness)
+- [ ] Diary experiments (planned comparisons with an agreed start, end and measure)
 - [x] Mobile notes pass (todo saving, emoji picker, list deletion, keyboard layout, front-page overview)

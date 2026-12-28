@@ -1,13 +1,24 @@
 /** Mathematics stays in TipTap's inlineMath/blockMath JSON nodes; custom node
  * views provide in-place LaTeX editing before KaTeX rendering. */
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import {
+  memo,
+  useCallback,
+  useEffect,
+  useImperativeHandle,
+  useMemo,
+  useRef,
+  useState,
+} from 'react'
 import {
   EditorContent,
   useEditor,
+  useEditorState,
   type Editor,
   type JSONContent,
 } from '@tiptap/react'
 import { BubbleMenu } from '@tiptap/react/menus'
+import { Selection } from '@tiptap/pm/state'
+import type { EditorView } from '@tiptap/pm/view'
 import {
   DragHandle,
   type DragHandleProps,
@@ -95,14 +106,30 @@ const NoteMention = Mention.extend({
   },
 })
 
+export interface BlockEditorHandle {
+  /** Put the caret at the top; `text` (or a blank line) becomes a new first
+   *  paragraph when the caret arrives by pressing Enter in the title. */
+  focusStart: (insert?: { text: string }) => void
+  /** Write text at the caret, or at the end if the editor was never entered. */
+  insertText: (text: string) => void
+}
+
 interface BlockEditorProps {
+  ref?: React.Ref<BlockEditorHandle>
   content: JSONContent
   onChange: (content: JSONContent) => void | Promise<void>
+  /** First keystroke after a save: there is now something unsaved. */
+  onDirty?: () => void
+  /** The caret moved up out of the first line. */
+  onExitTop?: () => void
   onSearch?: (query: string) => Promise<SearchResult[]>
   onMentionClick?: (mention: SearchResult) => void
   debounceMs?: number
   readOnly?: boolean
   ariaLabel?: string
+  placeholder?: string
+  /** Open with the caret in the text. */
+  startFocused?: boolean
   /** List marker schemes from settings — presentation only (CSS), never
    *  written into the document. Unknown values fall back to the defaults. */
   bulletStyle?: string
@@ -375,9 +402,28 @@ function ToolbarIcon({ type }: { type: keyof typeof toolbarIcons }) {
   )
 }
 
-export function BlockEditor({
+/** A long uninterrupted writing streak still saves this often. */
+const MAX_UNSAVED_MS = 5000
+
+/** Markdown typed at the start of a line that makes the same block. */
+const SLASH_HINTS: Record<string, string> = {
+  'Heading 1': '#',
+  'Heading 2': '##',
+  'Heading 3': '###',
+  'Bulleted list': '-',
+  'Numbered list': '1.',
+  'To-do': '[ ]',
+  Quote: '>',
+  Code: '```',
+  Divider: '---',
+}
+
+export const BlockEditor = memo(function BlockEditor({
+  ref,
   content,
   onChange,
+  onDirty,
+  onExitTop,
   onSearch,
   onMentionClick,
   // 1200ms: batches rapid edits (mobile todo checking) into one save; safe
@@ -385,6 +431,8 @@ export function BlockEditor({
   debounceMs = 1200,
   readOnly = false,
   ariaLabel = 'Page content',
+  placeholder = "Type '/' for commands or '[[' to link…",
+  startFocused = false,
   bulletStyle = 'disc',
   numberedStyle = 'decimal',
 }: BlockEditorProps) {
@@ -401,6 +449,9 @@ export function BlockEditor({
   // JSON.stringify caused a visible hitch on phones (janky todo checking).
   const lastEmittedRef = useRef<JSONContent | null>(null)
   const onChangeRef = useRef(onChange)
+  const onDirtyRef = useRef(onDirty)
+  const onExitTopRef = useRef(onExitTop)
+  const dirtySinceRef = useRef(0)
   const searchRef = useRef(onSearch)
   const clickRef = useRef(onMentionClick)
   const containerRef = useRef<HTMLDivElement>(null)
@@ -443,6 +494,40 @@ export function BlockEditor({
     left: 0,
     top: 36,
   })
+  /** Hand the pending document over now instead of when the timer fires. */
+  const flushSave = useCallback(() => {
+    clearTimeout(saveTimer.current)
+    const pending = pendingSaveRef.current
+    pendingSaveRef.current = null
+    if (!pending || pending.isDestroyed) return
+    const json = pending.getJSON()
+    lastEmittedRef.current = json
+    void onChangeRef.current(json)
+  }, [])
+  // Open or close the '/' and '[[' menus to match the text before the caret.
+  const syncMenus = (current: Editor) => {
+    const { $from, empty } = current.state.selection
+    const before = empty
+      ? $from.parent.textBetween(0, $from.parentOffset, undefined, '\ufffc')
+      : ''
+    const slashMatch = before.match(/(?:^|\s)\/(\w*)$/)
+    setSlash(
+      slashMatch
+        ? {
+            query: slashMatch[1].toLowerCase(),
+            from: $from.pos - slashMatch[0].trim().length,
+          }
+        : null,
+    )
+    const mentionMatch = before.match(/\[\[([^\]]*)$/)
+    setMention(
+      mentionMatch
+        ? { query: mentionMatch[1], from: $from.pos - mentionMatch[0].length }
+        : null,
+    )
+    setSlashIndex(0)
+    setMentionIndex(0)
+  }
   // Vertical accent bar shown while dragging a block over a column edge.
   const [columnDrop, setColumnDrop] = useState<{
     left: number
@@ -452,9 +537,11 @@ export function BlockEditor({
   const columnDropKeyRef = useRef('')
   useEffect(() => {
     onChangeRef.current = onChange
+    onDirtyRef.current = onDirty
+    onExitTopRef.current = onExitTop
     searchRef.current = onSearch
     clickRef.current = onMentionClick
-  }, [onChange, onMentionClick, onSearch])
+  }, [onChange, onDirty, onExitTop, onMentionClick, onSearch])
   useEffect(() => {
     if (!colorsOpen && !alignOpen) return
     const close = (event: PointerEvent) => {
@@ -473,6 +560,33 @@ export function BlockEditor({
     return () => window.removeEventListener('pointerdown', close)
   }, [colorsOpen, alignOpen])
 
+  // ArrowUp on the first line, or Backspace at the very start, moves to the
+  // title the way it would inside one continuous document.
+  const exitToTitle = (view: EditorView, event: KeyboardEvent) => {
+    if (!onExitTopRef.current) return false
+    if (event.shiftKey || event.metaKey || event.ctrlKey || event.altKey)
+      return false
+    const { selection, doc, tr } = view.state
+    const start = Selection.atStart(doc)
+    const { $from } = selection
+    if (!selection.empty || $from.parent !== start.$from.parent) return false
+    if (event.key === 'ArrowUp') {
+      if (!view.endOfTextblock('up')) return false
+    } else if (event.key === 'Backspace') {
+      if (
+        selection.from !== start.from ||
+        $from.depth !== 1 ||
+        $from.parent.type.name !== 'paragraph'
+      )
+        return false
+      if ($from.parent.content.size === 0 && doc.childCount > 1)
+        view.dispatch(tr.delete(0, $from.parent.nodeSize))
+    } else return false
+    event.preventDefault()
+    onExitTopRef.current()
+    return true
+  }
+
   const editor = useEditor({
     // This app is client-rendered only (no SSR), so there's no hydration
     // mismatch to avoid — render synchronously so `editor.view` is available
@@ -480,6 +594,7 @@ export function BlockEditor({
     // otherwise crashes any effect that reads `editor.view` on mount).
     immediatelyRender: true,
     editable: !readOnly,
+    autofocus: startFocused ? 'end' : false,
     extensions: [
       StarterKit.configure({
         link: {
@@ -516,7 +631,7 @@ export function BlockEditor({
       ColumnList,
       Column,
       Placeholder.configure({
-        placeholder: "Type '/' for commands or '[[' to link…",
+        placeholder,
       }),
       EditableInlineMath,
       EditableBlockMath,
@@ -629,7 +744,7 @@ export function BlockEditor({
       // Intercept key events before TipTap's internal handlers run, so
       // Enter on the slash/mention menu selects the item instead of inserting a
       // new paragraph. Uses refs to avoid stale closures.
-      handleKeyDown: (_view, event) => {
+      handleKeyDown: (view, event) => {
         const currentMention = mentionRef.current
         const currentMentionItems = mentionItemsRef.current
         if (currentMention && currentMentionItems.length) {
@@ -657,7 +772,8 @@ export function BlockEditor({
         }
         const currentSlash = slashRef.current
         const currentFiltered = filteredSlashRef.current
-        if (!currentSlash || !currentFiltered.length) return false
+        if (!currentSlash || !currentFiltered.length)
+          return exitToTitle(view, event)
         if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
           event.preventDefault()
           const direction = event.key === 'ArrowDown' ? 1 : -1
@@ -680,39 +796,90 @@ export function BlockEditor({
         return false
       },
     },
-    onUpdate: ({ editor: current }) => {
-      clearTimeout(saveTimer.current)
+    onUpdate: ({ editor: current, transaction }) => {
+      // Mounting and plugin bookkeeping also report as updates; saving those
+      // would rewrite every note just for being opened.
+      if (!transaction.docChanged) return
+      if (!pendingSaveRef.current) {
+        dirtySinceRef.current = Date.now()
+        onDirtyRef.current?.()
+      }
       pendingSaveRef.current = current
-      saveTimer.current = setTimeout(() => {
-        pendingSaveRef.current = null
-        const json = current.getJSON()
-        lastEmittedRef.current = json
-        onChangeRef.current(json)
-      }, debounceMs)
-      const { $from } = current.state.selection
-      const match = $from.parent
-        .textBetween(0, $from.parentOffset)
-        .match(/(?:^|\s)\/(\w*)$/)
-      setSlash(
-        match
-          ? {
-              query: match[1].toLowerCase(),
-              from: $from.pos - match[0].trim().length,
-            }
-          : null,
+      clearTimeout(saveTimer.current)
+      saveTimer.current = setTimeout(
+        flushSave,
+        Math.min(
+          debounceMs,
+          Math.max(0, dirtySinceRef.current + MAX_UNSAVED_MS - Date.now()),
+        ),
       )
-      const mentionMatch = $from.parent
-        .textBetween(0, $from.parentOffset)
-        .match(/\[\[([^\]]*)$/)
-      setMention(
-        mentionMatch
-          ? { query: mentionMatch[1], from: $from.pos - mentionMatch[0].length }
-          : null,
-      )
-      setSlashIndex(0)
-      setMentionIndex(0)
+      syncMenus(current)
+    },
+    onSelectionUpdate: ({ editor: current }) => {
+      // Only ever closes or follows an open menu; typing is what opens one.
+      if (slashRef.current || mentionRef.current) syncMenus(current)
+    },
+    onBlur: () => {
+      setSlash(null)
+      setMention(null)
+      flushSave()
     },
   })
+
+  // The toolbar reads editor.isActive() while rendering, and Tiptap does not
+  // re-render on selection changes: subscribe to exactly what it displays.
+  useEditorState({
+    editor,
+    selector: ({ editor: current }) => {
+      if (!current || current.state.selection.empty) return ''
+      const { $from } = current.state.selection
+      return JSON.stringify([
+        ['bold', 'italic', 'strike', 'code', 'link'].map((mark) =>
+          current.isActive(mark),
+        ),
+        TEXT_ALIGNMENTS.map((textAlign) => current.isActive({ textAlign })),
+        current.getAttributes('highlight').color,
+        current.getAttributes('textColor').color,
+        $from.parent.attrs.blockColor,
+      ])
+    },
+  })
+
+  useImperativeHandle(
+    ref,
+    () => ({
+      focusStart: (insert) => {
+        if (!editor || editor.isDestroyed) return
+        const first = editor.state.doc.firstChild
+        const blank =
+          first?.type.name === 'paragraph' && first.content.size === 0
+        const inline = insert?.text ? [{ type: 'text', text: insert.text }] : []
+        if (insert && !blank)
+          editor.commands.insertContentAt(0, {
+            type: 'paragraph',
+            content: inline,
+          })
+        else if (inline.length) editor.commands.insertContentAt(1, inline)
+        editor.commands.setTextSelection(Selection.atStart(editor.state.doc))
+        // Not commands.focus(): it waits a frame, and the first letters typed
+        // after Enter would still land in the title.
+        editor.view.focus()
+        editor.commands.scrollIntoView()
+      },
+      insertText: (text) => {
+        if (!editor || editor.isDestroyed) return
+        // An untouched editor has its caret before the first word.
+        if (editor.state.selection.eq(Selection.atStart(editor.state.doc)))
+          editor.commands.setTextSelection(Selection.atEnd(editor.state.doc))
+        editor
+          .chain()
+          .insertContent({ type: 'text', text })
+          .scrollIntoView()
+          .run()
+      },
+    }),
+    [editor],
+  )
 
   // Sync refs so editorProps.handleKeyDown always reads the latest values.
   useEffect(() => {
@@ -740,19 +907,17 @@ export function BlockEditor({
 
   // Flush any pending debounced save on unmount so the last edits (e.g. a
   // quick todo check right before navigating away) are never dropped.
-  useEffect(
-    () => () => {
-      clearTimeout(saveTimer.current)
-      const pending = pendingSaveRef.current
-      pendingSaveRef.current = null
-      if (pending && !pending.isDestroyed) {
-        const json = pending.getJSON()
-        lastEmittedRef.current = json
-        void onChangeRef.current(json)
-      }
-    },
-    [],
-  )
+  useEffect(() => flushSave, [flushSave])
+  // Closing the tab or switching apps on a phone never unmounts anything.
+  // Capture phase: runs before pageSaver sends what is queued.
+  useEffect(() => {
+    document.addEventListener('visibilitychange', flushSave, true)
+    window.addEventListener('beforeunload', flushSave, true)
+    return () => {
+      document.removeEventListener('visibilitychange', flushSave, true)
+      window.removeEventListener('beforeunload', flushSave, true)
+    }
+  }, [flushSave])
   // Track block drags to preview the column edge zones (the dropcursor's
   // horizontal line is hidden while this vertical indicator shows).
   useEffect(() => {
@@ -804,24 +969,38 @@ export function BlockEditor({
       const box = containerRef.current?.getBoundingClientRect()
       if (!box) return
       const caret = editor.view.coordsAtPos(editor.state.selection.from)
+      const menu =
+        containerRef.current?.querySelector<HTMLElement>('.notes-slash-menu')
+      const height = menu?.offsetHeight ?? 0
+      const bottom = window.visualViewport?.height ?? window.innerHeight
+      const above =
+        caret.bottom + 6 + height > bottom - 8 && caret.top - height - 6 >= 8
       setMenuPos({
-        left: caret.left - box.left,
-        top: caret.bottom - box.top + 6,
+        left: Math.max(
+          0,
+          Math.min(caret.left - box.left, box.width - (menu?.offsetWidth ?? 0)),
+        ),
+        top: (above ? caret.top - height - 6 : caret.bottom + 6) - box.top,
       })
     })
     return () => cancelAnimationFrame(frame)
-  }, [editor, slash, mention])
+  }, [editor, slash, mention, mentionItems])
   useEffect(() => {
-    if (!editor || editor.isDestroyed || editor.isFocused) return
+    if (!editor || editor.isDestroyed) return
     // Our own autosave echoing back — the editor already holds this state.
     if (content === lastEmittedRef.current) return
+    // Unsaved keystrokes win over a document that arrived from elsewhere.
+    if (pendingSaveRef.current) return
     if (JSON.stringify(editor.getJSON()) !== JSON.stringify(editorContent)) {
+      const { from, to } = editor.state.selection
       editor.commands.setContent(editorContent, { emitUpdate: false })
+      if (editor.isFocused) editor.commands.setTextSelection({ from, to })
     }
   }, [editor, content, editorContent])
   useEffect(() => {
     if (!editor || editor.isDestroyed) return
-    editor.setEditable(!readOnly)
+    // false: no 'update' event — it would save every note just for opening it.
+    editor.setEditable(!readOnly, false)
   }, [editor, readOnly])
   useEffect(() => {
     let active = true
@@ -829,12 +1008,17 @@ export function BlockEditor({
       setMentionItems([])
       return
     }
-    searchRef
-      .current(mention.query)
-      .then((items) => active && setMentionItems(items))
-      .catch(() => active && setMentionItems([]))
+    const timer = setTimeout(
+      () =>
+        searchRef
+          .current?.(mention.query)
+          .then((items) => active && setMentionItems(items))
+          .catch(() => active && setMentionItems([])),
+      mention.query ? 120 : 0,
+    )
     return () => {
       active = false
+      clearTimeout(timer)
     }
   }, [mention])
   useEffect(
@@ -946,29 +1130,32 @@ export function BlockEditor({
 
   useEffect(() => finishBlockDrag, [finishBlockDrag])
 
-  // "+" gutter button: add an empty block after the hovered one and open slash.
+  // "+" gutter button: type '/' into the hovered block if it is blank, or into
+  // a new one below it. A real '/' means the menu filters as you keep typing.
   const openSlashAtCursor = () => {
     if (!editor) return
     const pos = hoverPosRef.current
-    if (pos != null) {
-      const node = editor.state.doc.nodeAt(pos)
-      const end = pos + (node?.nodeSize ?? 1)
-      // Hovering a list line (nested drag handles): stay in the list — the
-      // sibling must be a list item, not a top-level paragraph.
-      const insert =
-        node?.type.name === 'listItem' || node?.type.name === 'taskItem'
-          ? { type: node.type.name, content: [{ type: 'paragraph' }] }
-          : { type: 'paragraph' }
-      editor
-        .chain()
-        .focus()
-        .insertContentAt(end, insert)
-        .setTextSelection(end + (insert.type === 'paragraph' ? 1 : 2))
-        .run()
-    } else {
-      editor.chain().focus().run()
+    const node = pos == null ? null : editor.state.doc.nodeAt(pos)
+    if (pos == null || !node) {
+      editor.chain().focus().insertContent('/').run()
+      return
     }
-    setSlash({ query: '', from: editor.state.selection.from })
+    // Hovering a list line (nested drag handles): stay in the list — the
+    // sibling must be a list item, not a top-level paragraph.
+    const isListItem =
+      node.type.name === 'listItem' || node.type.name === 'taskItem'
+    const line = { type: 'paragraph', content: [{ type: 'text', text: '/' }] }
+    const blank = node.type.name === 'paragraph' && node.content.size === 0
+    const at = blank ? pos : pos + node.nodeSize
+    editor
+      .chain()
+      .focus()
+      .insertContentAt(
+        blank ? { from: pos, to: pos + node.nodeSize } : at,
+        isListItem ? { type: node.type.name, content: [line] } : line,
+      )
+      .setTextSelection(at + (isListItem ? 3 : 2))
+      .run()
   }
 
   return (
@@ -1554,6 +1741,9 @@ export function BlockEditor({
               onClick={() => chooseSlash(index)}
             >
               {item.label}
+              {SLASH_HINTS[item.label] && (
+                <kbd aria-hidden="true">{SLASH_HINTS[item.label]}</kbd>
+              )}
             </button>
           ))}
         </div>
@@ -1582,4 +1772,4 @@ export function BlockEditor({
       )}
     </div>
   )
-}
+})

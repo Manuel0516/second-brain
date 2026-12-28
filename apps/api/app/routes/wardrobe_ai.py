@@ -2,7 +2,7 @@
 
 import json
 from datetime import UTC, date, datetime, timedelta
-from typing import Literal
+from typing import Any, Literal
 from zoneinfo import ZoneInfo
 
 import httpx
@@ -59,6 +59,16 @@ class SuggestionResponse(SuggestionBatch):
     date: date
 
 
+async def locate(client: httpx.AsyncClient, city: str) -> dict[str, Any] | None:
+    response = await client.get(
+        "https://geocoding-api.open-meteo.com/v1/search",
+        params={"name": city, "count": 1, "language": "en"},
+    )
+    response.raise_for_status()
+    places = response.json().get("results") or []
+    return dict(places[0]) if places else None
+
+
 async def forecast(city: str, day: date, timezone: str) -> WeatherResponse:
     today = datetime.now(ZoneInfo(timezone)).date()
     if not today <= day <= today + timedelta(days=15):
@@ -69,17 +79,11 @@ async def forecast(city: str, day: date, timezone: str) -> WeatherResponse:
         raise HTTPException(400, "Set your weather city in Wardrobe settings first")
     try:
         async with httpx.AsyncClient(timeout=15, follow_redirects=False) as client:
-            location_response = await client.get(
-                "https://geocoding-api.open-meteo.com/v1/search",
-                params={"name": city, "count": 1, "language": "en"},
-            )
-            location_response.raise_for_status()
-            locations = location_response.json().get("results", [])
-            if not locations:
+            location = await locate(client, city)
+            if location is None:
                 raise HTTPException(
                     400, "Weather location not found. Try city and country in Wardrobe settings"
                 )
-            location = locations[0]
             response = await client.get(
                 "https://api.open-meteo.com/v1/forecast",
                 params={

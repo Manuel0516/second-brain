@@ -24,7 +24,7 @@ from app.modules.ai import search
 from app.modules.mcp import domain as d
 from app.modules.mcp import schemas as s
 from app.modules.mcp.auth import SCOPES, Provider
-from app.routes import calendar, databases, fitness, food, notes, wardrobe
+from app.routes import calendar, diary, fitness, food, notes, wardrobe
 from app.routes import calendar as calendar_routes
 from mcp.server.auth.middleware.auth_context import get_access_token
 from mcp.server.auth.routes import build_resource_metadata_url
@@ -674,7 +674,7 @@ def create_server(
         token = get_access_token()
         return token is not None and scope in token.scopes
 
-    # Notes, links and databases
+    # Notes and links
     @tool("update_note", "brain:write", write=True)
     async def update_note(id: UUID, changes: s.NoteChanges) -> JSON:
         """Propose renaming a note, changing its icon or database-record properties, or moving
@@ -761,56 +761,43 @@ def create_server(
         """Propose removing a link by its ID from get_links; the linked items stay."""
         return await propose("delete_link", s.Identifier(id=id))
 
-    @tool("get_database_schema")
-    async def get_database_schema(id: UUID) -> JSON:
-        """Read a database page's properties and views. Records are child notes whose
-        properties are keyed by property ID."""
+    # Diary
+    @tool("get_diary_day", "fitness:read")
+    async def get_diary_day(day: date | None = None) -> JSON:
+        """Read one day of the diary: its entries (often none) with ratings and text, and what was
+        recorded that day (events, training, food, outfit, weather). Omit day for today, which still
+        means the previous day until 04:00."""
 
         async def read(db: AsyncSession, user: User) -> JSON:
-            return {
-                "properties": [
-                    d.out(databases.PropertyResponse, row)
-                    for row in await databases.list_properties(str(id), user, db)
-                ],
-                "views": [
-                    d.out(databases.ViewResponse, row)
-                    for row in await databases.list_views(str(id), user, db)
-                ],
-            }
+            value = day.isoformat() if day else "today"
+            return d.dumped(await diary.get_day(value, user, db, weather=True))
 
-        return await run("brain:read", read)
+        return await run("fitness:read", read)
 
-    @tool("create_database_property", "brain:write", write=True)
-    async def create_database_property(id: UUID, property: databases.PropertyCreate) -> JSON:
-        """Propose adding a property (column) to a database page."""
+    @tool("get_diary_patterns", "fitness:read")
+    async def get_diary_patterns() -> JSON:
+        """Read statistically checked associations between diary ratings and sleep, calendar
+        load, training, food and weather. They are associations, never causes."""
+
+        async def read(db: AsyncSession, user: User) -> JSON:
+            return d.dumped(await diary.get_patterns(365, user, db))
+
+        return await run("fitness:read", read)
+
+    @tool("save_diary_entry", "fitness:write", write=True)
+    async def save_diary_entry(
+        changes: diary.EntryPatch, day: date | None = None, entry_id: UUID | None = None
+    ) -> JSON:
+        """Make a new diary entry about a day (omit day for today), or add to an existing one by
+        entry_id. text is plain, first person, in the user's own words, and is appended. Ratings
+        run 1-5 for mood, energy, focus and stress (5 = very stressed); sleep_hours is the night
+        before. For a check-in, first call get_diary_day, ask two to four short questions about
+        the real day, one at a time, then ask for the ratings. Never guess a rating."""
         return await propose(
-            "create_database_property", s.PropertyCreate(database_id=id, property=property)
+            "save_diary_entry",
+            s.DiaryEntry(day=day, entry_id=entry_id, changes=changes),
+            "fitness:write",
         )
-
-    @tool("update_database_property", "brain:write", write=True)
-    async def update_database_property(id: UUID, changes: databases.PropertyPatch) -> JSON:
-        """Propose renaming a database property or changing its type, options or order."""
-        return await propose("update_database_property", s.PropertyUpdate(id=id, changes=changes))
-
-    @tool("delete_database_property", "brain:write", write=True, destructive=True)
-    async def delete_database_property(id: UUID) -> JSON:
-        """Propose deleting a database property and hiding its values."""
-        return await propose("delete_database_property", s.Identifier(id=id))
-
-    @tool("create_database_view", "brain:write", write=True)
-    async def create_database_view(id: UUID, view: databases.ViewCreate) -> JSON:
-        """Propose adding a table, board, calendar, gallery or list view to a database."""
-        return await propose("create_database_view", s.ViewCreate(database_id=id, view=view))
-
-    @tool("update_database_view", "brain:write", write=True)
-    async def update_database_view(id: UUID, changes: databases.ViewPatch) -> JSON:
-        """Propose renaming a database view or changing its type, filters or order."""
-        return await propose("update_database_view", s.ViewUpdate(id=id, changes=changes))
-
-    @tool("delete_database_view", "brain:write", write=True, destructive=True)
-    async def delete_database_view(id: UUID) -> JSON:
-        """Propose deleting a database view (records are kept)."""
-        return await propose("delete_database_view", s.Identifier(id=id))
 
     # Fitness management
     @tool("create_exercise", "fitness:write", write=True)

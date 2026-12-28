@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { CLIENT_ID } from './api'
 import type { Page } from './types'
 
 type PagePatch = Partial<Pick<Page, 'title' | 'icon' | 'cover' | 'content'>>
@@ -11,12 +12,14 @@ class NoteRelay {
   private destroyed = false
   private reconnectTimer: ReturnType<typeof setTimeout> | null = null
   private reconnectDelay = RECONNECT_BASE_MS
+  private dropped = false
 
   constructor(
     private pageId: string,
     private onStatus: (status: 'connecting' | 'online' | 'offline') => void,
     private onPresence: (count: number) => void,
     private onPagePatch: (patch: PagePatch) => void,
+    private onReconnect: () => void,
   ) {}
 
   connect() {
@@ -32,9 +35,13 @@ class NoteRelay {
       if (this.destroyed) return
       this.reconnectDelay = RECONNECT_BASE_MS
       this.onStatus('online')
+      // Edits made elsewhere while disconnected were never delivered.
+      if (this.dropped) this.onReconnect()
+      this.dropped = false
     }
     this.socket.onclose = () => {
       if (this.destroyed) return
+      this.dropped = true
       this.onStatus('offline')
       this.scheduleReconnect()
     }
@@ -45,9 +52,14 @@ class NoteRelay {
         type: string
         count?: number
         page?: PagePatch
+        origin?: string | null
       }
       if (message.type === 'presence') this.onPresence(message.count || 0)
-      if (message.type === 'page' && message.page)
+      if (
+        message.type === 'page' &&
+        message.page &&
+        message.origin !== CLIENT_ID
+      )
         this.onPagePatch(message.page)
     }
   }
@@ -73,18 +85,25 @@ class NoteRelay {
 export function useNoteCollaboration(
   pageId: string,
   onPagePatch: (patch: PagePatch) => void = () => {},
+  onReconnect: () => void = () => {},
 ) {
   const [status, setStatus] = useState<'connecting' | 'online' | 'offline'>(
     'connecting',
   )
   const [presence, setPresence] = useState(1)
   const onPagePatchRef = useRef(onPagePatch)
+  const onReconnectRef = useRef(onReconnect)
   useEffect(() => {
     onPagePatchRef.current = onPagePatch
-  }, [onPagePatch])
+    onReconnectRef.current = onReconnect
+  }, [onPagePatch, onReconnect])
   useEffect(() => {
-    const relay = new NoteRelay(pageId, setStatus, setPresence, (patch) =>
-      onPagePatchRef.current(patch),
+    const relay = new NoteRelay(
+      pageId,
+      setStatus,
+      setPresence,
+      (patch) => onPagePatchRef.current(patch),
+      () => onReconnectRef.current(),
     )
     relay.connect()
     return () => relay.destroy()

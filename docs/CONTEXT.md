@@ -15,6 +15,8 @@ Load this index first. Open only the row that matches the task.
 | Any UI, layout, visual, or styling work | `docs/design/STYLE_GUIDE.md` |
 | Calendar or recurrence | `docs/product/CALENDAR_MODULE.md` |
 | Notes, blocks, pages, backlinks, or generic linking | `docs/product/NOTES_MODULE.md` |
+| Diary, daily ratings, check-in, or patterns | `docs/product/DIARY_MODULE.md` |
+| Life goals and resolutions | `docs/product/GOALS_MODULE.md` |
 | Transactions, banking, tax, or imports | `docs/product/FINANCE_MODULE.md` |
 | Stocks, crypto, or futures | `docs/product/INVESTMENTS_MODULE.md` |
 | Workouts or wearable imports | `docs/product/FITNESS_MODULE.md` |

@@ -2,7 +2,7 @@ import json
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
-from typing import Any
+from typing import Any, cast
 from urllib.parse import quote, urlencode
 
 import httpx
@@ -84,6 +84,40 @@ TOOLS = [
     Tool("get_food_summary", "Get one day's nutrition summary.", {"date": S}, ("date",)),
     Tool("get_food_logs", "Get one day's meal logs.", {"date": S}, ("date",)),
     Tool("get_fitness_overview", "Get fitness overview statistics."),
+    Tool(
+        "get_diary_day",
+        "Read one day of the diary: its entries (often none) with ratings and text, and what "
+        "the app recorded that day (events, training, food, outfit, weather). date is "
+        "YYYY-MM-DD or 'today'; 'today' still means the previous day until 04:00.",
+        {"date": S},
+        ("date",),
+    ),
+    Tool(
+        "get_diary_patterns",
+        "Statistically checked associations between the diary ratings and sleep, calendar "
+        "load, training, food and weather. They are associations, never causes: say so, give "
+        "the averages, and suggest a small experiment instead of a conclusion.",
+    ),
+    Tool(
+        "save_diary_entry",
+        "Make a new diary entry about a day (date), or add to an existing one (entry_id "
+        "instead of date). text is plain text in the user's own words, first person and "
+        "language; it is appended, never replaces. Ratings run from 1 to 5: mood, energy, "
+        "focus, and stress where 5 is very stressed; sleep_hours is the night before. Only "
+        "include ratings the user actually gave or confirmed; leave the others out.",
+        {
+            "date": S,
+            "entry_id": S,
+            "text": S,
+            **{
+                name: {"type": "integer", "minimum": 1, "maximum": 5}
+                for name in ("mood", "energy", "focus", "stress")
+            },
+            "sleep_hours": {"type": "number", "minimum": 0, "maximum": 24},
+        },
+        (),
+        True,
+    ),
     Tool("list_exercises", "List exercises."),
     Tool("get_today", "Get today's UTC date and weekday."),
     Tool(
@@ -495,6 +529,7 @@ async def risk_for(name: str, session: AsyncSession, user_id: str) -> str:
         "create_link",
         "log_food",
         "log_workout_session",
+        "save_diary_entry",
     }:
         return "low"
     row = (
@@ -546,6 +581,16 @@ def _request(name: str, a: JSON) -> tuple[str, str, JSON | None]:
         return "GET", "/api/fitness/stats/overview", None
     if name == "list_exercises":
         return "GET", "/api/fitness/exercises", None
+    if name == "get_diary_day":
+        return "GET", f"/api/diary/day/{quote(str(a['date']))}?weather=true", None
+    if name == "get_diary_patterns":
+        return "GET", "/api/diary/patterns", None
+    if name == "save_diary_entry":
+        body = {k: v for k, v in a.items() if k != "entry_id" and v not in (None, "", "today")}
+        if a.get("entry_id"):
+            body.pop("date", None)
+            return "PATCH", f"/api/diary/{quote(str(a['entry_id']))}", body
+        return "POST", "/api/diary", body
     if name == "create_page":
         return "POST", "/api/pages", {"title": a["title"]}
     if name == "update_page":
@@ -1037,6 +1082,11 @@ async def execute(name: str, args: JSON, session: AsyncSession | None, user_id: 
         # page JSON, otherwise it sees only "Title (id)" and mistakes a search snippet
         # for the complete note.
         result["model_content"] = json.dumps(data, ensure_ascii=False, separators=(",", ":"))
+    if ok and name in {"get_diary_day", "get_diary_patterns"} and isinstance(data, dict):
+        result["summary"] = str(data.get("date") or f"{len(data['findings'])} pattern(s)")
+        result["model_content"] = json.dumps(data, ensure_ascii=False, separators=(",", ":"))
+    if ok and name == "save_diary_entry" and isinstance(data, dict):
+        result["summary"] = f"Diary saved for {data['date']}."
     return result
 
 
@@ -1087,6 +1137,11 @@ async def preimage(tool: str, args: JSON, session: AsyncSession, user_id: str) -
                 else value
                 for key in keys
             }
+    if tool == "save_diary_entry":
+        if not args.get("entry_id"):
+            return None
+        response = await _api("GET", f"/api/diary/{quote(str(args['entry_id']))}", None, user_id)
+        return cast(JSON, response.json()) if response.status_code == 200 else None
     if read_name:
         ok, data, _ = await _call(read_name, {"id": args["id"]}, user_id)
         return data if ok and isinstance(data, dict) else None
@@ -1136,6 +1191,17 @@ async def undo(
             if key in before
         }
         response = await _api("PATCH", f"/api/pages/{before['id']}", body, user_id)
+        return _response_tuple(response)
+    if tool == "save_diary_entry" and isinstance(result, dict):
+        if not isinstance(before, dict):
+            return await _delete_page(result["id"], user_id)
+        response = await _api(
+            "PATCH", f"/api/pages/{before['id']}", {"content": before["content"]}, user_id
+        )
+        if response.status_code >= 400:
+            return _response_tuple(response)
+        body = {key: before[key] for key in ("mood", "energy", "focus", "stress", "sleep_hours")}
+        response = await _api("PATCH", f"/api/diary/{before['id']}", body, user_id)
         return _response_tuple(response)
     if tool == "update_event" and isinstance(before, dict):
         body = _event_body(before)

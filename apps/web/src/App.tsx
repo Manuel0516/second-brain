@@ -47,6 +47,12 @@ const Wardrobe = lazy(() =>
   })),
 )
 
+const Diary = lazy(() =>
+  import('./modules/diary/Diary').then((module) => ({
+    default: module.Diary,
+  })),
+)
+
 function PageTransition({ children }: { children: React.ReactNode }) {
   const location = useLocation()
   const section = location.pathname.split('/')[1] || 'root'
@@ -102,6 +108,16 @@ function AppRoutes() {
               fallback={<main className="route-loading">Loading…</main>}
             >
               <Notes />
+            </Suspense>
+          }
+        />
+        <Route
+          path="/diary/:view?"
+          element={
+            <Suspense
+              fallback={<main className="route-loading">Loading…</main>}
+            >
+              <Diary />
             </Suspense>
           }
         />

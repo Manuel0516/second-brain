@@ -46,6 +46,7 @@ and proposed activity overlaps in Europe/Stockholm.
 | Notes proposals | `create_note`, `update_note`, `append_to_note`, `replace_note_content`, `trash_note`, `restore_note` | `brain:write` |
 | Notes/link/database reads | `list_trashed_notes`, `get_links`, `get_database_schema` | `brain:read` (meal/workout links need `fitness:read`) |
 | Link and database proposals | `create_link`, `delete_link`, `create/update/delete_database_property`, `create/update/delete_database_view` | `brain:write` (meal/workout links need `fitness:write`) |
+| Diary | `get_diary_day`, `get_diary_patterns`, `save_diary_entry` | `fitness:read` / `fitness:write` |
 | Fitness management reads | `get_fitness_goals`, `get_body_metrics` | `fitness:read` |
 | Fitness management proposals | `create/update/delete_exercise`, `create/update/delete_fitness_goal`, `log/update/delete_body_metric`, `add/update/delete_workout_set`, `delete_workout_session` | `fitness:write` |
 | Calendar setup proposals | `create_calendar`, `update_calendar`, `delete_calendar`, `share_calendar`, `update_calendar_share`, `unshare_calendar` | `brain:write` |

@@ -1,0 +1,114 @@
+/* Goals — a page of the diary; frame and width from diary.css. */
+.goals-page .cal-card {
+  margin-bottom: 14px;
+}
+.goals-page h2,
+.goals-page summary {
+  margin: 0;
+  color: var(--text-tertiary);
+  font: 600 11px var(--font-mono);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+.goals-page summary {
+  padding: 14px 0;
+  cursor: pointer;
+}
+.goal-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.goal-list li {
+  display: flex;
+  align-items: flex-start;
+}
+.goal-list li + li {
+  border-top: 1px solid var(--border);
+}
+.goal-check {
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 44px;
+  margin-left: -8px;
+  cursor: pointer;
+}
+.goal-check input {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+.goal-body {
+  flex: 1;
+  min-width: 0;
+  min-height: 44px;
+  display: grid;
+  align-content: center;
+  gap: 4px;
+  padding: 11px 8px;
+  border: 0;
+  border-radius: var(--r-md);
+  background: transparent;
+  color: var(--text-primary);
+  font: 400 13px var(--font-ui);
+  text-align: left;
+  cursor: pointer;
+  transition: background 0.14s ease;
+}
+.goal-body:hover {
+  background: var(--bg-raised);
+}
+.goal-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 2px 12px;
+  font-size: 14px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.goal-title small {
+  color: var(--text-tertiary);
+  font: 400 11px var(--font-mono);
+}
+.goal-note {
+  color: var(--text-secondary);
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+.goal-form {
+  width: min(400px, 100%);
+  max-height: 100%;
+  overflow-y: auto;
+  display: grid;
+  gap: 14px;
+}
+.goal-form h3,
+.goal-form p {
+  margin: 0;
+}
+.goal-form .goal-error {
+  color: #d9573f;
+}
+.goal-form-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.goal-form-actions .danger {
+  margin-right: auto;
+}
+@media (pointer: coarse) {
+  .goal-check {
+    width: 44px;
+    margin-left: -14px;
+  }
+  .goal-form-actions .btn {
+    min-height: 44px;
+  }
+}

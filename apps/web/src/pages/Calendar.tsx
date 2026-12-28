@@ -1,5 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useLocation, useNavigate } from 'react-router-dom'
 import { AppRail } from '../components/AppRail'
 import { Segmented } from '../components/Segmented'
 import { Sidebar } from '../modules/calendar/Sidebar'
@@ -167,6 +167,18 @@ export function Calendar() {
     setOpenNotePageId(null)
     setEditorEvent(calendarEvent)
   }
+  // Notes links here with an event to open (a mention, backlink or search hit).
+  const { state: routeState } = useLocation()
+  const openEventId = (routeState as { openEventId?: string } | null)
+    ?.openEventId
+  useEffect(() => {
+    if (!openEventId) return
+    // Cleared first, so reloading the calendar does not reopen it.
+    navigate('.', { replace: true, state: null })
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    void openMentionedEvent(openEventId)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [openEventId])
 
   useEffect(() => {
     const media = window.matchMedia('(max-width: 640px)')

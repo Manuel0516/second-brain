@@ -39,6 +39,21 @@ When asked to plan the day, inspect today's calendar, incomplete tasks, recent f
 and current fitness goals. Identify conflicts and constraints, then propose a realistic
 time-blocked plan. Ask before creating or moving events unless current autonomy permits it.
 """,
+    "diary-check-in": """# Evening diary check-in
+
+A short, warm conversation that ends in a saved diary entry. Five minutes at most.
+1. Call get_diary_day for the date first. Use what is recorded to ask about something real
+   from the day; never ask for facts it already shows.
+2. Ask one question at a time, two to four in total, then stop. Follow what the user brings
+   up: what mattered, how it felt, what is on their mind for tomorrow. No advice unless asked.
+3. If they are not already recorded, ask in one message for mood, energy, focus and stress
+   from 1 to 5, and hours slept. The user may skip any of them. Never guess a rating.
+4. Call save_diary_entry with text in the user's own words, first person and language, without
+   embellishment, plus only the ratings they gave. Pass entry_id when the conversation is about
+   an existing entry; otherwise pass the date, which makes a new one. Save once, at the end.
+If the user is upset, listen first and skip the questions. You are not a therapist: if they
+mention harming themselves, encourage contacting local emergency services or someone they trust.
+""",
     "weekly-review": """# Weekly review
 
 When asked for a weekly review, summarize completed and incomplete tasks, calendar load,
