@@ -103,7 +103,8 @@ def create_server(
         streamable_http_path="/api/mcp",
         stateless_http=True,
         json_response=True,
-        max_request_body_size=262_144,
+        # Allow a full base64 photo plus 64 KiB for the JSON-RPC envelope.
+        max_request_body_size=4 * ((PHOTO_LIMIT + 2) // 3) + 64 * 1024,
         auth_server_provider=Provider(sessions, f"{settings.frontend_url.rstrip('/')}/connect"),
         auth=AuthSettings(
             issuer_url=AnyHttpUrl(origin),
