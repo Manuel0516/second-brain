@@ -1001,6 +1001,8 @@ async def collaborate_page(websocket: WebSocket, page_id: str) -> None:
                     "read_only": role == "viewer",
                 }
             )
+            # Give the pooled database connection back while the socket sits idle.
+            await session.commit()
             while True:
                 message = await websocket.receive_json()
                 if message.get("type") != "update":

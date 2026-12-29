@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { ConfirmDialog } from '../../components/ConfirmDialog'
 import { BodyMetricLog } from '../fitness/BodyMetricLog'
+import { thumbnailUrl } from '../../lib/files'
 import { fetchMealLogs, deleteMealLog, type MealLog } from './api'
 import { CloseIcon } from '../../components/CloseIcon'
 
@@ -113,7 +114,7 @@ export function History({
                   {meal.photo_file_ids.length > 0 ? (
                     <>
                       <img
-                        src={`/api/files/${meal.photo_file_ids[0]}`}
+                        src={thumbnailUrl(meal.photo_file_ids[0])}
                         alt="Meal"
                         className="food-history-thumb"
                       />

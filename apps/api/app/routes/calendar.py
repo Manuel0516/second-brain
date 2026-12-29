@@ -273,51 +273,66 @@ def _own_share_overrides(
     return is_visible, color
 
 
+async def calendar_responses(
+    calendars: list[Calendar], user: User, session: AsyncSession
+) -> list[CalendarResponse]:
+    """Two queries however many calendars there are: every calendar refresh calls this."""
+    owners = {
+        owner_id: email
+        for owner_id, email in await session.execute(
+            select(User.id, User.email).where(User.id.in_({item.user_id for item in calendars}))
+        )
+    }
+    shares: dict[str, list[tuple[ResourceShare, User]]] = {}
+    for share, recipient in await session.execute(
+        select(ResourceShare, User)
+        .join(User, User.id == ResourceShare.recipient_user_id)
+        .where(
+            ResourceShare.resource_type == "calendar",
+            ResourceShare.resource_id.in_([item.id for item in calendars]),
+        )
+        .order_by(User.email)
+    ):
+        shares.setdefault(share.resource_id, []).append((share, recipient))
+
+    responses: list[CalendarResponse] = []
+    for calendar in calendars:
+        rows = shares.get(calendar.id, [])
+        owned = calendar.user_id == user.id
+        own_share = next((share for share, _ in rows if share.recipient_user_id == user.id), None)
+        assert owned or own_share is not None
+        is_visible, color = _own_share_overrides(calendar, user, own_share)
+        responses.append(
+            CalendarResponse(
+                id=calendar.id,
+                name=calendar.name,
+                color=color,
+                is_visible=is_visible,
+                source=calendar.source,
+                sync_direction=calendar.sync_direction,
+                ics_url=calendar.ics_url,
+                google_calendar_id=calendar.google_calendar_id,
+                last_synced_at=calendar.last_synced_at,
+                effective_role="owner" if owned or own_share is None else own_share.role,
+                owner_email=owners.get(calendar.user_id),
+                # Only the owner sees who else has access.
+                collaborators=[
+                    CollaboratorResponse(
+                        user_id=recipient.id, email=recipient.email, role=share.role
+                    )
+                    for share, recipient in rows
+                ]
+                if owned
+                else [],
+            )
+        )
+    return responses
+
+
 async def calendar_response(
     calendar: Calendar, user: User, session: AsyncSession
 ) -> CalendarResponse:
-    role = await effective_role("calendar", calendar.id, calendar.user_id, user.id, session)
-    assert role is not None
-    owner_email = await session.scalar(select(User.email).where(User.id == calendar.user_id))
-    collaborators: list[CollaboratorResponse] = []
-    own_share: ResourceShare | None = None
-    if role == "owner":
-        rows = await session.execute(
-            select(ResourceShare, User)
-            .join(User, User.id == ResourceShare.recipient_user_id)
-            .where(
-                ResourceShare.resource_type == "calendar",
-                ResourceShare.resource_id == calendar.id,
-            )
-            .order_by(User.email)
-        )
-        collaborators = [
-            CollaboratorResponse(user_id=recipient.id, email=recipient.email, role=share.role)
-            for share, recipient in rows
-        ]
-    else:
-        own_share = await session.scalar(
-            select(ResourceShare).where(
-                ResourceShare.resource_type == "calendar",
-                ResourceShare.resource_id == calendar.id,
-                ResourceShare.recipient_user_id == user.id,
-            )
-        )
-    is_visible, color = _own_share_overrides(calendar, user, own_share)
-    return CalendarResponse(
-        id=calendar.id,
-        name=calendar.name,
-        color=color,
-        is_visible=is_visible,
-        source=calendar.source,
-        sync_direction=calendar.sync_direction,
-        ics_url=calendar.ics_url,
-        google_calendar_id=calendar.google_calendar_id,
-        last_synced_at=calendar.last_synced_at,
-        effective_role=role,
-        owner_email=owner_email,
-        collaborators=collaborators,
-    )
+    return (await calendar_responses([calendar], user, session))[0]
 
 
 def event_response(
@@ -449,17 +464,18 @@ async def notify_calendar(calendar_id: str, session: AsyncSession) -> None:
 async def calendar_updates(websocket: WebSocket) -> None:
     async with async_session_factory() as session:
         user = await get_websocket_user(websocket, session)
-        if user is None:
-            await websocket.close(code=1008)
-            return
-        await calendar_connections.join(user.id, websocket)
-        try:
-            while True:
-                await websocket.receive_text()
-        except WebSocketDisconnect:
-            pass
-        finally:
-            await calendar_connections.leave(user.id, websocket)
+    # The session is closed here: an open tab must not hold a pooled database connection.
+    if user is None:
+        await websocket.close(code=1008)
+        return
+    await calendar_connections.join(user.id, websocket)
+    try:
+        while True:
+            await websocket.receive_text()
+    except WebSocketDisconnect:
+        pass
+    finally:
+        await calendar_connections.leave(user.id, websocket)
 
 
 def _plain_text_to_prosemirror(text: str) -> dict[str, object]:
@@ -672,7 +688,7 @@ async def get_calendars(
             .order_by(Calendar.name)
         )
     )
-    return [await calendar_response(calendar, user, session) for calendar in calendars]
+    return await calendar_responses(calendars, user, session)
 
 
 @router.post("/calendars", response_model=CalendarResponse, status_code=201)
@@ -976,6 +992,8 @@ async def get_events(
         .where(
             Calendar.id.in_(visible_ids),
             CalendarEvent.start_at < to_date,
+            # Leave past one-off events in the database; a series is judged by expand_event.
+            or_(CalendarEvent.end_at > _as_utc(from_date), CalendarEvent.rrule.is_not(None)),
         )
     )
     if calendar_ids:

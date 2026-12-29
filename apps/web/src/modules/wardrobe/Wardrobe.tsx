@@ -8,7 +8,8 @@ import { Field } from '../../components/Field'
 import { Dropdown } from '../../components/Dropdown'
 import { Segmented } from '../../components/Segmented'
 import { useSettings } from '../../context/SettingsContext'
-import { uploadFile } from '../../lib/files'
+import { apiCache } from '../../lib/api'
+import { thumbnailUrl, uploadFile } from '../../lib/files'
 import {
   fetchWardrobeCalendars,
   wardrobeRequest,
@@ -45,6 +46,41 @@ const categories = [
   'Other',
 ]
 
+interface WardrobeData {
+  preferences: WardrobePreferences | null
+  garments: Garment[]
+  outfits: Outfit[]
+  schedule: Schedule[]
+  calendars: WardrobeCalendar[]
+}
+const EMPTY: WardrobeData = {
+  preferences: null,
+  garments: [],
+  outfits: [],
+  schedule: [],
+  calendars: [],
+}
+
+async function fetchWardrobe(): Promise<WardrobeData> {
+  const [garments, outfits, schedule, calendars, preferences] =
+    await Promise.all([
+      wardrobeRequest<Garment[]>('garments'),
+      wardrobeRequest<Outfit[]>('outfits'),
+      wardrobeRequest<Schedule[]>('schedule'),
+      fetchWardrobeCalendars(),
+      wardrobeRequest<WardrobePreferences>('preferences'),
+    ])
+  return {
+    preferences,
+    garments,
+    outfits,
+    schedule,
+    calendars: calendars.filter(
+      (item) => item.source === 'local' && item.effective_role === 'owner',
+    ),
+  }
+}
+
 export function Wardrobe() {
   const navigate = useNavigate()
   const { settings } = useSettings()
@@ -52,14 +88,12 @@ export function Wardrobe() {
   const tab: Tab = tabs.includes(params.get('tab') as Tab)
     ? (params.get('tab') as Tab)
     : 'clothes'
-  const [preferences, setPreferences] = useState<WardrobePreferences | null>(
-    null,
+  // What was here last time shows at once; the fresh answer replaces it.
+  const [data, setData] = useState(
+    () => (apiCache.get('wardrobe') as WardrobeData | undefined) ?? EMPTY,
   )
-  const [garments, setGarments] = useState<Garment[]>([])
-  const [outfits, setOutfits] = useState<Outfit[]>([])
-  const [schedule, setSchedule] = useState<Schedule[]>([])
-  const [calendars, setCalendars] = useState<WardrobeCalendar[]>([])
-  const [loading, setLoading] = useState(true)
+  const { preferences, garments, outfits, schedule, calendars } = data
+  const [loading, setLoading] = useState(data === EMPTY)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const [search, setSearch] = useState('')
@@ -99,45 +133,18 @@ export function Wardrobe() {
   )
 
   async function load() {
-    const [clothes, looks, plans, calendarRows, prefs] = await Promise.all([
-      wardrobeRequest<Garment[]>('garments'),
-      wardrobeRequest<Outfit[]>('outfits'),
-      wardrobeRequest<Schedule[]>('schedule'),
-      fetchWardrobeCalendars(),
-      wardrobeRequest<WardrobePreferences>('preferences'),
-    ])
-    setPreferences(prefs)
-    setGarments(clothes)
-    setOutfits(looks)
-    setSchedule(plans)
-    setCalendars(
-      calendarRows.filter(
-        (item) => item.source === 'local' && item.effective_role === 'owner',
-      ),
-    )
+    const next = await fetchWardrobe()
+    apiCache.set('wardrobe', next)
+    setData(next)
   }
 
   useEffect(() => {
     let active = true
-    Promise.all([
-      wardrobeRequest<Garment[]>('garments'),
-      wardrobeRequest<Outfit[]>('outfits'),
-      wardrobeRequest<Schedule[]>('schedule'),
-      fetchWardrobeCalendars(),
-      wardrobeRequest<WardrobePreferences>('preferences'),
-    ])
-      .then(([clothes, looks, plans, calendarRows, prefs]) => {
+    fetchWardrobe()
+      .then((next) => {
         if (!active) return
-        setPreferences(prefs)
-        setGarments(clothes)
-        setOutfits(looks)
-        setSchedule(plans)
-        setCalendars(
-          calendarRows.filter(
-            (item) =>
-              item.source === 'local' && item.effective_role === 'owner',
-          ),
-        )
+        apiCache.set('wardrobe', next)
+        setData(next)
       })
       .catch((err) => {
         if (active)
@@ -578,7 +585,7 @@ export function Wardrobe() {
                     <div className="wardrobe-photo-edit">
                       {garmentDraft.photo_file_id && !photo && (
                         <img
-                          src={`/api/files/${garmentDraft.photo_file_id}`}
+                          src={thumbnailUrl(garmentDraft.photo_file_id)}
                           alt={garmentDraft.name || 'Garment photo'}
                         />
                       )}
@@ -723,7 +730,8 @@ export function Wardrobe() {
                               {item.photo_file_id ? (
                                 <img
                                   loading="lazy"
-                                  src={`/api/files/${item.photo_file_id}`}
+                                  decoding="async"
+                                  src={thumbnailUrl(item.photo_file_id)}
                                   alt=""
                                 />
                               ) : (
@@ -787,8 +795,9 @@ export function Wardrobe() {
                         {item.photo_file_id ? (
                           <img
                             loading="lazy"
+                            decoding="async"
                             className="wardrobe-photo"
-                            src={`/api/files/${item.photo_file_id}`}
+                            src={thumbnailUrl(item.photo_file_id)}
                             alt={item.name}
                           />
                         ) : (
@@ -843,7 +852,8 @@ export function Wardrobe() {
                               <img
                                 key={garment.id}
                                 loading="lazy"
-                                src={`/api/files/${garment.photo_file_id}`}
+                                decoding="async"
+                                src={thumbnailUrl(garment.photo_file_id)}
                                 alt={garment.name}
                                 title={garment.name}
                               />

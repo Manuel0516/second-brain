@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from 'react'
+import { thumbnailUrl } from '../../lib/files'
 import {
   wardrobeRequest,
   type Garment,
@@ -163,7 +164,7 @@ export function OutfitAssistant({
                   return item.photo_file_id ? (
                     <img
                       key={id}
-                      src={`/api/files/${item.photo_file_id}`}
+                      src={thumbnailUrl(item.photo_file_id)}
                       alt={item.name}
                       title={item.name}
                     />

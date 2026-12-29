@@ -803,3 +803,38 @@ async def test_copy_cannot_read_another_users_event(
         },
     )
     assert response.status_code == 404
+
+
+async def test_event_window_skips_the_past_but_keeps_series_and_overlaps(
+    client: AsyncClient,
+    test_db_session: AsyncSession,
+    user_with_events: tuple[User, Calendar, list[CalendarEvent]],
+) -> None:
+    user, calendar, _ = user_with_events
+    window = datetime(2030, 1, 7, tzinfo=UTC)
+    for title, start, hours, rrule in (
+        ("Long past", window - timedelta(days=60), 1, None),
+        ("Ends as the window opens", window - timedelta(hours=1), 1, None),
+        ("Still running", window - timedelta(days=3), 80, None),
+        ("Old weekly series", window - timedelta(days=364), 1, "WEEKLY"),
+    ):
+        test_db_session.add(
+            CalendarEvent(
+                calendar_id=calendar.id,
+                title=title,
+                start_at=start,
+                end_at=start + timedelta(hours=hours),
+                timezone="UTC",
+                rrule=rrule,
+            )
+        )
+    await test_db_session.commit()
+    await client.post("/api/auth/login", json={"email": user.email, "password": "testpassword123"})
+    response = await client.get(
+        "/api/events",
+        params={
+            "from_date": window.isoformat(),
+            "to_date": (window + timedelta(days=7)).isoformat(),
+        },
+    )
+    assert {event["title"] for event in response.json()} == {"Still running", "Old weekly series"}

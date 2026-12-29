@@ -5,7 +5,12 @@ import {
   useEffect,
   useState,
 } from 'react'
-import { apiCall, apiErrorMessage, refreshAccessToken } from '../lib/api'
+import {
+  apiCache,
+  apiCall,
+  apiErrorMessage,
+  refreshAccessToken,
+} from '../lib/api'
 
 interface User {
   id: string
@@ -94,6 +99,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
 
     const data = await response.json()
+    apiCache.clear()
     setUser({
       id: data.id,
       username: data.username,
@@ -115,6 +121,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     } catch {
       // Logout best-effort
     }
+    apiCache.clear()
     setIsAuthenticated(false)
     setUser(null)
   }

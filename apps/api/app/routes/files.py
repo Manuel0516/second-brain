@@ -20,9 +20,22 @@ from app.database import get_async_session
 from app.dependencies import get_current_user
 from app.models import File as FileModel
 from app.models import Page, User
-from app.storage import allowed_content_type, download, max_file_size, remove, upload
+from app.storage import (
+    allowed_content_type,
+    download,
+    make_thumbnail,
+    max_file_size,
+    remove,
+    stored_thumbnail,
+    upload,
+)
 
 router = APIRouter(prefix="/api", tags=["files"])
+
+# A file never changes under its id. Private: only this browser may keep it.
+_CACHE = "private, max-age=31536000, immutable"
+# A full-size photo takes tens of megabytes to decode; a first visit asks for all of them.
+_thumbnail_slots = asyncio.Semaphore(2)
 
 
 def _references_file(value: object, file_id: str) -> bool:
@@ -227,7 +240,8 @@ async def upload_file(
     file_id = str(uuid4())
     name = file.filename or "untitled"
 
-    upload(user.id, file_id, data, file.content_type)
+    # MinIO's client is synchronous; on the event loop it would stall every other request.
+    await asyncio.to_thread(upload, user.id, file_id, data, file.content_type)
 
     db_file = FileModel(
         id=file_id,
@@ -249,13 +263,8 @@ async def upload_file(
     )
 
 
-@router.get("/files/{file_id}")
-async def download_file(
-    file_id: str,
-    user: User = Depends(get_current_user),
-    session: AsyncSession = Depends(get_async_session),
-) -> FastAPIResponse:
-    """Download an owned file from MinIO with the stored content type."""
+async def _readable_file(file_id: str, user: User, session: AsyncSession) -> FileModel:
+    """An owned file, or one shown on a page shared with this user."""
     row = await session.get(FileModel, file_id)
     if row is None:
         raise HTTPException(status_code=404, detail="File not found")
@@ -266,17 +275,44 @@ async def download_file(
         )
         if not any(_references_file(content, file_id) for content in pages):
             raise HTTPException(status_code=404, detail="File not found")
+    return row
 
-    data, _ = download(row.user_id, file_id)
+
+@router.get("/files/{file_id}")
+async def download_file(
+    file_id: str,
+    user: User = Depends(get_current_user),
+    session: AsyncSession = Depends(get_async_session),
+) -> FastAPIResponse:
+    """Download an owned file from MinIO with the stored content type."""
+    row = await _readable_file(file_id, user, session)
+    data, _ = await asyncio.to_thread(download, row.user_id, file_id)
 
     return FastAPIResponse(
         content=data,
         media_type=row.content_type,
         headers={
-            "Cache-Control": "public, max-age=31536000, immutable",
+            "Cache-Control": _CACHE,
             "Content-Disposition": f'inline; filename="{row.name}"',
         },
     )
+
+
+@router.get("/files/{file_id}/thumbnail")
+async def download_thumbnail(
+    file_id: str,
+    user: User = Depends(get_current_user),
+    session: AsyncSession = Depends(get_async_session),
+) -> FastAPIResponse:
+    """A small copy for grids, made on first use. Falls back to the file itself."""
+    row = await _readable_file(file_id, user, session)
+    data = await asyncio.to_thread(stored_thumbnail, row.user_id, file_id)
+    if data is None:
+        async with _thumbnail_slots:
+            data = await asyncio.to_thread(make_thumbnail, row.user_id, file_id)
+    if data is None:
+        return await download_file(file_id, user, session)
+    return FastAPIResponse(content=data, media_type="image/webp", headers={"Cache-Control": _CACHE})
 
 
 @router.delete("/files/{file_id}", status_code=204)
@@ -293,7 +329,7 @@ async def delete_file(
         raise HTTPException(status_code=404, detail="File not found")
 
     try:
-        remove(user.id, file_id)
+        await asyncio.to_thread(remove, user.id, file_id)
     except Exception:
         pass  # ponytail: orphan-sweep upgrade path — if MinIO is down, at
         # least the DB row is removed so the file won't be user-visible.

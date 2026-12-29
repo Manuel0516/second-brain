@@ -1725,6 +1725,13 @@ input[type='color'] {
   }
 }
 
+/* Changes on every frame of a sideways scroll. Not inherited, so a frame only
+   restyles the four elements below that ask for it, not every hour and event. */
+@property --calendar-swipe-x {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 0px;
+}
 .week-scroll {
   --row-h: 48px;
   --calendar-swipe-x: 0px;
@@ -1738,6 +1745,10 @@ input[type='color'] {
   background: var(--bg-base);
   overscroll-behavior-x: contain;
   touch-action: pan-y;
+}
+.week-scroll > .week-grid,
+.week-scroll > .week-grid > div:first-child {
+  --calendar-swipe-x: inherit;
 }
 .week-scroll > .week-grid {
   transform: translateX(var(--calendar-swipe-x));

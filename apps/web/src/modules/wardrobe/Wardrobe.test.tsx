@@ -87,7 +87,7 @@ describe('Wardrobe', () => {
     open()
     expect(await screen.findByAltText('Linen shirt')).toHaveAttribute(
       'src',
-      '/api/files/photo-1',
+      '/api/files/photo-1/thumbnail',
     )
     expect(screen.queryByText('Old coat')).not.toBeInTheDocument()
     fireEvent.click(screen.getByLabelText('Archived'))

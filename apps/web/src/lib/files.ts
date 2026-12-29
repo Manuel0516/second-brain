@@ -9,6 +9,9 @@ export interface FileUpload {
   created_at: string
 }
 
+/** A small copy for tiles and lists; use `/api/files/{id}` to show the photo itself. */
+export const thumbnailUrl = (fileId: string) => `/api/files/${fileId}/thumbnail`
+
 export async function uploadFile(file: File): Promise<FileUpload> {
   const body = new FormData()
   body.append('file', file)

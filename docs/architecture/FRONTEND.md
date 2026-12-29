@@ -61,6 +61,8 @@ Current routes:
 
 **Server state** lives only at the route/page level (`Calendar.tsx`, `Notes.tsx`). It is
 fetched via `lib/api.ts`, stored in `useState`, and passed down as props. No global store.
+`apiCache` in `lib/api.ts` keeps the last answers so a page paints at once when you come back;
+the page still makes its request.
 
 **Global state** (auth, settings) lives in Context providers mounted in `main.tsx`.
 

@@ -1,7 +1,9 @@
 import {
+  memo,
   useCallback,
   useEffect,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
 } from 'react'
@@ -13,9 +15,11 @@ import {
   minuteAtPointer,
   resizeIsoRange,
   shiftIsoRange,
+  startOfDay,
   withBufferDays,
 } from './time'
 import { occurrenceKey } from './types'
+import { useCalendarEvents, withPreview } from './useCalendarEvents'
 import { copyEvents, deleteEvents } from './eventActions'
 import { EventContextMenu, type EventMenuTarget } from './EventContextMenu'
 import type { CalendarData, CalendarEvent } from './types'
@@ -100,6 +104,16 @@ interface Props {
   draftEvent?: Partial<CalendarEvent> | null
   draftReplaceKey?: string | null
 }
+
+// Built once: making one costs far more than using it, and every event needs two.
+const TIME_FORMAT = new Intl.DateTimeFormat([], {
+  hour: '2-digit',
+  minute: '2-digit',
+  hour12: false,
+})
+const WEEKDAY_FORMAT = new Intl.DateTimeFormat([], { weekday: 'short' })
+// Days loaded beyond the visible ones: the next or previous week is ready early.
+const PRELOAD_DAYS = 7
 
 const sameDay = (a: Date, b: Date) => a.toDateString() === b.toDateString()
 const isWeekend = (d: Date) => d.getDay() === 0 || d.getDay() === 6
@@ -201,6 +215,26 @@ function overlapOffsets(segments: TimedEventSegment[]) {
   return result
 }
 
+const HourSlots = memo(function HourSlots({
+  day,
+  onCreate,
+}: {
+  day: Date
+  onCreate: (start: Date) => void
+}) {
+  return HOURS.map((hour) => (
+    <button
+      key={hour}
+      type="button"
+      className="hour-slot"
+      aria-label={`Create event ${day.toDateString()} ${hour}:00`}
+      onClick={(event) => {
+        if (event.detail === 0) onCreate(dateAtMinute(day, hour * 60))
+      }}
+    />
+  ))
+})
+
 export function TimeGrid({
   days,
   rowHeight,
@@ -214,12 +248,29 @@ export function TimeGrid({
   draftEvent,
   draftReplaceKey,
 }: Props) {
-  const renderDays = withBufferDays(days, BUFFER_DAYS, BUFFER_DAYS)
-  const [events, setEvents] = useState<CalendarEvent[]>([])
+  const renderDays = useMemo(
+    () => withBufferDays(days, BUFFER_DAYS, BUFFER_DAYS),
+    [days],
+  )
   const [newSelection, setNewSelection] = useState<NewSelection | null>(null)
   const [selectedKeys, setSelectedKeys] = useState<Set<string>>(new Set())
   const [gesture, setGesture] = useState<Gesture | null>(null)
   const [interactionError, setInteractionError] = useState('')
+  // The buffered range (renderDays), not just the visible days, so peek columns
+  // already have real event data by the time a scroll reveals them.
+  const {
+    events,
+    setEvents,
+    reload: loadEvents,
+  } = useCalendarEvents(
+    startOfDay(renderDays[0]).getTime(),
+    startOfDay(renderDays[renderDays.length - 1]).setDate(
+      renderDays[renderDays.length - 1].getDate() + 1,
+    ),
+    PRELOAD_DAYS,
+    refresh,
+    setInteractionError,
+  )
   const [menu, setMenu] = useState<EventMenuTarget | null>(null)
   const [nowMinute, setNowMinute] = useState(() => {
     const now = new Date()
@@ -757,44 +808,6 @@ export function TimeGrid({
     touchStateRef.current = { phase: 'idle' }
   }
 
-  // Fetch the buffered range (renderDays), not just the visible days, so peek
-  // columns already have real event data by the time a scroll reveals them.
-  // Keyed on primitive timestamps, not the array reference, since renderDays is
-  // recomputed fresh every render — an array-reference dependency would refire
-  // this fetch on every unrelated re-render (e.g. every event-drag pointermove).
-  const rangeKey = `${renderDays[0]?.getTime() ?? 0}:${
-    renderDays[renderDays.length - 1]?.getTime() ?? 0
-  }`
-  // A fast multi-day settle fires onHorizontalNavigate — and so this fetch —
-  // once per day crossed, in quick succession. Real network responses can
-  // resolve out of order, so without a sequence guard an older response can
-  // land after a newer one and overwrite the display with stale events right
-  // as the scroll finishes — looking exactly like a random reload/jump.
-  const eventsRequestId = useRef(0)
-  const loadEvents = useCallback(() => {
-    const requestId = ++eventsRequestId.current
-    const [rangeFrom, rangeTo] = rangeKey.split(':').map(Number)
-    const from = new Date(rangeFrom)
-    from.setHours(0, 0, 0, 0)
-    const to = new Date(rangeTo)
-    to.setDate(to.getDate() + 1)
-    to.setHours(0, 0, 0, 0)
-    apiCall(
-      `/api/events?from_date=${from.toISOString()}&to_date=${to.toISOString()}`,
-    )
-      .then(async (response) => {
-        if (requestId !== eventsRequestId.current) return
-        if (response.ok) setEvents(await response.json())
-      })
-      .catch(() => {
-        if (requestId === eventsRequestId.current) {
-          setInteractionError('Could not load calendar events.')
-        }
-      })
-  }, [rangeKey])
-
-  useEffect(loadEvents, [loadEvents, refresh])
-
   useEffect(() => {
     const id = setInterval(() => {
       const now = new Date()
@@ -1076,6 +1089,13 @@ export function TimeGrid({
       moved && current.mode === 'move' && current.columnWidth
         ? Math.round(deltaX / current.columnWidth)
         : 0
+    // The event moves in snapped steps; most pointer moves stay within one.
+    if (
+      moved === current.moved &&
+      deltaMinutes === current.deltaMinutes &&
+      deltaDays === current.deltaDays
+    )
+      return
     setCurrentGesture({
       ...current,
       moved,
@@ -1275,33 +1295,25 @@ export function TimeGrid({
     const calendar = calendars.find((item) => item.id === event.calendar_id)
     return calendar?.color || '#5B8AFD'
   }
-  const draft = draftEvent
-  const draftStart = draft?.start_at ? new Date(draft.start_at) : null
-  const previewDraft: CalendarEvent | null =
-    draft && draftStart && !Number.isNaN(draftStart.getTime())
-      ? {
-          ...draft,
-          id: draft.id ?? '__draft__',
-          calendar_id: draft.calendar_id ?? '',
-          title: draft.title || 'Untitled event',
-          start_at: draft.start_at!,
-          end_at: draft.end_at ?? draft.start_at!,
-          all_day: draft.all_day ?? false,
-          timezone:
-            draft.timezone ?? Intl.DateTimeFormat().resolvedOptions().timeZone,
-          color_override: draft.color_override,
-        }
-      : null
-  const visibleEvents = previewDraft
-    ? [
-        // Hide only the single occurrence being previewed (matched by its
-        // original key), so a recurring event's other occurrences stay visible.
-        ...events.filter((event) =>
-          draftReplaceKey ? occurrenceKey(event) !== draftReplaceKey : true,
+  // Which events land where, worked out only when they or the days change: a
+  // drag re-renders the grid on every step but moves nothing between columns.
+  const dayLayouts = useMemo(() => {
+    const visibleEvents = withPreview(events, draftEvent, draftReplaceKey)
+    return renderDays.map((day) => {
+      const timed = visibleEvents.flatMap((event) => {
+        if (event.all_day) return []
+        const segment = eventSegmentForDay(event.start_at, event.end_at, day)
+        return segment ? [{ event, ...segment }] : []
+      })
+      return {
+        allDay: visibleEvents.filter(
+          (event) => event.all_day && sameDay(new Date(event.start_at), day),
         ),
-        previewDraft,
-      ]
-    : events
+        timed,
+        offsets: overlapOffsets(timed),
+      }
+    })
+  }, [events, renderDays, draftEvent, draftReplaceKey])
 
   const openEventMenu = (pointer: React.MouseEvent, event: CalendarEvent) => {
     pointer.preventDefault()
@@ -1357,7 +1369,7 @@ export function TimeGrid({
         style={{ gridTemplateColumns: columns, minWidth, width: gridWidth }}
       >
         <div />
-        {renderDays.map((day) => (
+        {renderDays.map((day, dayIndex) => (
           <div
             key={day.toISOString()}
             className={[
@@ -1373,53 +1385,46 @@ export function TimeGrid({
               aria-label={`Create all-day event ${day.toDateString()}`}
               onClick={() => onCreateAllDay(day)}
             >
-              <span>{day.toLocaleDateString([], { weekday: 'short' })}</span>
+              <span>{WEEKDAY_FORMAT.format(day)}</span>
               <strong>{day.getDate()}</strong>
             </button>
             <div className="allday-band">
-              {visibleEvents
-                .filter(
-                  (event) =>
-                    event.all_day && sameDay(new Date(event.start_at), day),
+              {dayLayouts[dayIndex].allDay.map((event) => {
+                const color = colorFor(event)
+                return (
+                  <button
+                    key={`${event.id}-allday`}
+                    type="button"
+                    className={`allday-event ${event.id === '__draft__' ? 'draft' : ''}`}
+                    style={{
+                      borderColor: color,
+                      background: `${color}22`,
+                      color,
+                    }}
+                    onPointerDown={(pointer) => startAllDayDrag(pointer, event)}
+                    onPointerMove={moveAllDayDrag}
+                    onPointerUp={(pointer) =>
+                      void finishAllDayDrag(pointer, event)
+                    }
+                    onPointerCancel={() => {
+                      allDayDragRef.current = null
+                      setAllDayDrag(null)
+                    }}
+                    onContextMenu={(pointer) => openEventMenu(pointer, event)}
+                    onClick={(pointer) =>
+                      pointer.detail === 0 &&
+                      event.id !== '__draft__' &&
+                      onEdit(event)
+                    }
+                    title={event.title}
+                  >
+                    {event.icon && (
+                      <span className="event-icon-glyph">{event.icon}</span>
+                    )}
+                    <span>{event.title}</span>
+                  </button>
                 )
-                .map((event) => {
-                  const color = colorFor(event)
-                  return (
-                    <button
-                      key={`${event.id}-allday`}
-                      type="button"
-                      className={`allday-event ${event.id === '__draft__' ? 'draft' : ''}`}
-                      style={{
-                        borderColor: color,
-                        background: `${color}22`,
-                        color,
-                      }}
-                      onPointerDown={(pointer) =>
-                        startAllDayDrag(pointer, event)
-                      }
-                      onPointerMove={moveAllDayDrag}
-                      onPointerUp={(pointer) =>
-                        void finishAllDayDrag(pointer, event)
-                      }
-                      onPointerCancel={() => {
-                        allDayDragRef.current = null
-                        setAllDayDrag(null)
-                      }}
-                      onContextMenu={(pointer) => openEventMenu(pointer, event)}
-                      onClick={(pointer) =>
-                        pointer.detail === 0 &&
-                        event.id !== '__draft__' &&
-                        onEdit(event)
-                      }
-                      title={event.title}
-                    >
-                      {event.icon && (
-                        <span className="event-icon-glyph">{event.icon}</span>
-                      )}
-                      <span>{event.title}</span>
-                    </button>
-                  )
-                })}
+              })}
             </div>
           </div>
         ))}
@@ -1475,17 +1480,7 @@ export function TimeGrid({
               cancelNewSelection()
             }}
           >
-            {HOURS.map((hour) => (
-              <button
-                key={hour}
-                type="button"
-                className="hour-slot"
-                aria-label={`Create event ${day.toDateString()} ${hour}:00`}
-                onClick={(event) => {
-                  if (event.detail === 0) onCreate(dateAtMinute(day, hour * 60))
-                }}
-              />
-            ))}
+            <HourSlots day={day} onCreate={onCreate} />
             {sameDay(day, today) && (
               <div
                 className="now-line"
@@ -1528,17 +1523,8 @@ export function TimeGrid({
                 )
               })()}
             {(() => {
-              const dayEvents = visibleEvents.flatMap((event) => {
-                if (event.all_day) return []
-                const segment = eventSegmentForDay(
-                  event.start_at,
-                  event.end_at,
-                  day,
-                )
-                return segment ? [{ event, ...segment }] : []
-              })
-              const offsets = overlapOffsets(dayEvents)
-              return dayEvents.map(({ event, start, end }) => {
+              const { timed, offsets } = dayLayouts[dayIndex]
+              return timed.map(({ event, start, end }) => {
                 const eventStart = new Date(event.start_at)
                 const eventEnd = new Date(event.end_at)
                 const color = colorFor(event)
@@ -1641,17 +1627,8 @@ export function TimeGrid({
                     </strong>
                     {showTime && (
                       <span>
-                        {eventStart.toLocaleTimeString([], {
-                          hour: '2-digit',
-                          minute: '2-digit',
-                          hour12: false,
-                        })}
-                        –
-                        {eventEnd.toLocaleTimeString([], {
-                          hour: '2-digit',
-                          minute: '2-digit',
-                          hour12: false,
-                        })}
+                        {TIME_FORMAT.format(eventStart)}–
+                        {TIME_FORMAT.format(eventEnd)}
                       </span>
                     )}
                     {durationMinutes >= 15 &&

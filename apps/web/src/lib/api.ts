@@ -7,6 +7,13 @@
 
 let refreshPromise: Promise<boolean> | null = null
 
+/**
+ * The last answer some pages got, so coming back paints at once while a fresh
+ * request runs. Never a substitute for that request. Emptied on login and
+ * logout: it holds one account's data.
+ */
+export const apiCache = new Map<string, unknown>()
+
 export function refreshAccessToken(): Promise<boolean> {
   if (!refreshPromise) {
     refreshPromise = fetch('/api/auth/refresh', {

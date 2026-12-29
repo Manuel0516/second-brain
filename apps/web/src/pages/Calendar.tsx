@@ -16,8 +16,9 @@ import {
 import { useSettings } from '../context/SettingsContext'
 import type { CalendarData, CalendarEvent } from '../modules/calendar/types'
 import { occurrenceKey } from '../modules/calendar/types'
+import { forgetVisitedEvents } from '../modules/calendar/useCalendarEvents'
 import { orderCalendars } from '../modules/calendar/order'
-import { apiCall } from '../lib/api'
+import { apiCache, apiCall } from '../lib/api'
 
 type View = 'day' | 'week' | 'month'
 const VIEWS: View[] = ['day', 'week', 'month']
@@ -90,7 +91,9 @@ export function Calendar() {
     const stored = Number(localStorage.getItem('sb-cal-row-h'))
     return stored ? clampRowHeight(stored) : DEFAULT_ROW_HEIGHT
   })
-  const [calendars, setCalendars] = useState<CalendarData[]>([])
+  const [calendars, setCalendars] = useState<CalendarData[]>(
+    () => (apiCache.get('calendars') as CalendarData[] | undefined) ?? [],
+  )
   const [editorEvent, setEditorEvent] = useState<Partial<CalendarEvent> | null>(
     null,
   )
@@ -225,9 +228,12 @@ export function Calendar() {
 
   const loadCalendars = useCallback(() => {
     apiCall('/api/calendars')
-      .then(
-        async (response) => response.ok && setCalendars(await response.json()),
-      )
+      .then(async (response) => {
+        if (!response.ok) return
+        const rows = (await response.json()) as CalendarData[]
+        apiCache.set('calendars', rows)
+        setCalendars(rows)
+      })
       .catch(() => {})
   }, [])
   useEffect(loadCalendars, [loadCalendars])
@@ -262,6 +268,7 @@ export function Calendar() {
     setDraftPreview(draft)
   }
   const refreshCalendar = useCallback(() => {
+    forgetVisitedEvents()
     setRefresh((value) => value + 1)
     loadCalendars()
   }, [loadCalendars])

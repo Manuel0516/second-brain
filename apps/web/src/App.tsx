@@ -11,6 +11,8 @@ import { Login } from './pages/Login'
 import { DeviceApprove } from './pages/DeviceApprove'
 import { ConnectApprove } from './pages/ConnectApprove'
 import { Calendar } from './pages/Calendar'
+// Not lazy: it is small, and a lazy page shows "Loading…" for at least 300 ms.
+import { Wardrobe } from './modules/wardrobe/Wardrobe'
 import { SettingsLayout } from './modules/settings/SettingsLayout'
 import { GeneralSettings } from './modules/settings/GeneralSettings'
 import { CalendarSettings } from './modules/settings/CalendarSettings'
@@ -38,12 +40,6 @@ const Fitness = lazy(() =>
 const Food = lazy(() =>
   import('./modules/food/Food').then((module) => ({
     default: module.Food,
-  })),
-)
-
-const Wardrobe = lazy(() =>
-  import('./modules/wardrobe/Wardrobe').then((module) => ({
-    default: module.Wardrobe,
   })),
 )
 
@@ -141,16 +137,7 @@ function AppRoutes() {
             </Suspense>
           }
         />
-        <Route
-          path="/wardrobe"
-          element={
-            <Suspense
-              fallback={<main className="route-loading">Loading…</main>}
-            >
-              <Wardrobe />
-            </Suspense>
-          }
-        />
+        <Route path="/wardrobe" element={<Wardrobe />} />
         <Route path="/settings" element={<SettingsLayout />}>
           <Route index element={<Navigate to="/settings/general" replace />} />
           <Route path="general" element={<GeneralSettings />} />

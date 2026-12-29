@@ -941,6 +941,10 @@ export function EventEditor({
       }
       if (response.ok) {
         const savedEvent = await response.json().catch(() => null)
+        // The preview becomes the saved event right away, and stands in for it
+        // when the grid refreshes, instead of the two showing side by side.
+        if (savedEvent?.id && (!event.id || scope === 'this'))
+          onDraftChange?.(savedEvent)
         let notePageId: string | undefined
         // Create mode: optionally make a new note (in its folder) and
         // attach any pre-picked existing notes. Edit mode manages links
@@ -1030,6 +1034,7 @@ export function EventEditor({
       form,
       icon,
       occurrenceStart,
+      onDraftChange,
       pendingFitnessLinks,
       pendingFoodLinks,
       pendingNoteLinks,

@@ -1,7 +1,6 @@
-import { useEffect, useMemo, useState } from 'react'
-import { apiCall } from '../../lib/api'
+import { useMemo, useState } from 'react'
 import type { CalendarData, CalendarEvent } from './types'
-import { occurrenceKey } from './types'
+import { useCalendarEvents, withPreview } from './useCalendarEvents'
 import { EventContextMenu, type EventMenuTarget } from './EventContextMenu'
 
 interface Props {
@@ -40,56 +39,34 @@ export function MonthView({
   draftEvent,
   draftReplaceKey,
 }: Props) {
-  const [events, setEvents] = useState<CalendarEvent[]>([])
   const [menu, setMenu] = useState<EventMenuTarget | null>(null)
-  const [reload, setReload] = useState(0)
   const [error, setError] = useState('')
   const cells = useMemo(() => monthGrid(monthDate), [monthDate])
   const month = monthDate.getMonth()
   const today = new Date()
 
-  useEffect(() => {
-    const from = cells[0]
-    const to = new Date(cells[cells.length - 1])
-    to.setDate(to.getDate() + 1)
-    apiCall(
-      `/api/events?from_date=${from.toISOString()}&to_date=${to.toISOString()}`,
-    )
-      .then(async (response) => response.ok && setEvents(await response.json()))
-      .catch(() => setEvents([]))
-  }, [cells, refresh, reload])
+  const { events, reload } = useCalendarEvents(
+    cells[0].getTime(),
+    new Date(cells[41]).setDate(cells[41].getDate() + 1),
+    // The next month's grid starts at most five weeks further on.
+    35,
+    refresh,
+    setError,
+  )
 
   const weeks = useMemo(
     () => Array.from({ length: 6 }, (_, w) => cells.slice(w * 7, w * 7 + 7)),
     [cells],
   )
 
-  const previewEvents = draftEvent?.start_at
-    ? [
-        // Hide only the previewed occurrence, not a recurring event's siblings.
-        ...events.filter((event) =>
-          draftReplaceKey ? occurrenceKey(event) !== draftReplaceKey : true,
-        ),
-        {
-          ...draftEvent,
-          id: draftEvent.id ?? '__draft__',
-          calendar_id: draftEvent.calendar_id ?? '',
-          title: draftEvent.title || 'Untitled event',
-          start_at: draftEvent.start_at,
-          end_at: draftEvent.end_at ?? draftEvent.start_at,
-          all_day: draftEvent.all_day ?? false,
-          timezone:
-            draftEvent.timezone ??
-            Intl.DateTimeFormat().resolvedOptions().timeZone,
-          color_override: draftEvent.color_override,
-        } satisfies CalendarEvent,
-      ]
-    : events
-
-  const eventsFor = (day: Date) =>
-    previewEvents
-      .filter((event) => sameDay(new Date(event.start_at), day))
-      .sort((a, b) => a.start_at.localeCompare(b.start_at))
+  const previewEvents = withPreview(events, draftEvent, draftReplaceKey)
+  const eventsByDay = new Map<string, CalendarEvent[]>()
+  for (const event of [...previewEvents].sort((a, b) =>
+    a.start_at.localeCompare(b.start_at),
+  )) {
+    const key = new Date(event.start_at).toDateString()
+    eventsByDay.set(key, [...(eventsByDay.get(key) ?? []), event])
+  }
 
   return (
     <div className="month-view">
@@ -105,7 +82,7 @@ export function MonthView({
         onOpen={onEdit}
         onChanged={() => {
           setError('')
-          setReload((value) => value + 1)
+          reload()
         }}
         onError={setError}
       />
@@ -122,7 +99,7 @@ export function MonthView({
             {week.map((day) => {
               const outside = day.getMonth() !== month
               const isToday = sameDay(day, today)
-              const dayEvents = eventsFor(day)
+              const dayEvents = eventsByDay.get(day.toDateString()) ?? []
               return (
                 <div
                   key={day.toISOString()}

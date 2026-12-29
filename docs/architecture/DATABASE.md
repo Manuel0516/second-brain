@@ -293,7 +293,8 @@ object key `{user_id}/{file_id}`; this table is the ownership/metadata index.
 | created_at | DateTime | UTC. |
 
 Served via `GET /api/files/{id}` (streamed from MinIO with long cache
-headers). Deleting a note block does not delete its file — orphans are
+headers). `GET /api/files/{id}/thumbnail` serves a small WebP copy, made on first
+use and stored under `{user_id}/{file_id}-thumbnail`. Deleting a note block does not delete its file — orphans are
 acceptable for now (`# ponytail:` orphan sweep later).
 
 ---

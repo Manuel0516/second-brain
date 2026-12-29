@@ -132,7 +132,8 @@ async def security_headers_middleware(request: Request, call_next: Any) -> Respo
     response: Response = await call_next(request)
     if request.url.path.startswith("/api/"):
         response.headers["X-Content-Type-Options"] = "nosniff"
-        response.headers["Cache-Control"] = "no-store"
+        # Only stored files opt into caching (routes/files.py); all other data stays uncached.
+        response.headers.setdefault("Cache-Control", "no-store")
     return response
 
 

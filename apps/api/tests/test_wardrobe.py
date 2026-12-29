@@ -1,8 +1,12 @@
 from datetime import UTC, datetime
+from io import BytesIO
+from unittest.mock import Mock
 from uuid import uuid4
 
 import pytest
 from httpx import AsyncClient
+from minio.error import S3Error
+from PIL import Image
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import Calendar, CalendarEvent, File, User, WardrobeGarment
@@ -403,3 +407,75 @@ async def test_calendar_connection_rejects_foreign_outfit(
         },
     )
     assert response.status_code == 404
+
+
+async def test_photos_are_cached_but_other_answers_are_not(
+    authed: AsyncClient,
+    test_db_session: AsyncSession,
+    test_user: User,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    photo = File(user_id=test_user.id, name="shirt.png", content_type="image/png", size=3)
+    test_db_session.add(photo)
+    await test_db_session.commit()
+    monkeypatch.setattr("app.routes.files.download", lambda *_: (b"png", "image/png"))
+
+    response = await authed.get(f"/api/files/{photo.id}")
+    assert response.content == b"png"
+    assert response.headers["cache-control"] == "private, max-age=31536000, immutable"
+    garments = await authed.get("/api/wardrobe/garments")
+    assert garments.headers["cache-control"] == "no-store"
+    assert (await authed.get(f"/api/files/{uuid4()}")).headers["cache-control"] == "no-store"
+
+
+def phone_photo() -> bytes:
+    """Stored 1600x1200 with a note to turn it upright, as phones do."""
+    image = Image.new("RGB", (1600, 1200), "navy")
+    exif = image.getexif()
+    exif[0x0112] = 6
+    output = BytesIO()
+    image.save(output, "JPEG", exif=exif)
+    return output.getvalue()
+
+
+async def test_thumbnail_is_small_upright_and_made_once(
+    authed: AsyncClient,
+    test_db_session: AsyncSession,
+    test_user: User,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    photo = File(user_id=test_user.id, name="shirt.jpg", content_type="image/jpeg", size=3)
+    drawing = File(user_id=test_user.id, name="logo.svg", content_type="image/svg+xml", size=3)
+    other = User(username="other", email="other@example.com", password_hash=test_user.password_hash)
+    test_db_session.add_all([photo, drawing, other])
+    await test_db_session.flush()
+    private = File(user_id=other.id, name="private.jpg", content_type="image/jpeg", size=3)
+    test_db_session.add(private)
+    await test_db_session.commit()
+    stored = {photo.id: phone_photo(), drawing.id: b"<svg/>", private.id: phone_photo()}
+    reads: list[str] = []
+
+    def download(_user_id: str, key: str) -> tuple[bytes, str]:
+        reads.append(key)
+        if key not in stored:
+            raise S3Error(Mock(), "NoSuchKey", "missing", key, "", "")
+        return stored[key], ""
+
+    monkeypatch.setattr("app.storage.download", download)
+    monkeypatch.setattr("app.routes.files.download", download)
+    monkeypatch.setattr(
+        "app.storage.upload", lambda _user, key, data, _type: stored.__setitem__(key, data)
+    )
+
+    first = await authed.get(f"/api/files/{photo.id}/thumbnail")
+    assert first.headers["content-type"] == "image/webp"
+    assert first.headers["cache-control"] == "private, max-age=31536000, immutable"
+    assert Image.open(BytesIO(first.content)).size == (480, 640)
+    reads.clear()
+    assert (await authed.get(f"/api/files/{photo.id}/thumbnail")).content == first.content
+    assert photo.id not in reads
+
+    # An image that cannot be shrunk is served as it is.
+    fallback = await authed.get(f"/api/files/{drawing.id}/thumbnail")
+    assert (fallback.status_code, fallback.content) == (200, b"<svg/>")
+    assert (await authed.get(f"/api/files/{private.id}/thumbnail")).status_code == 404

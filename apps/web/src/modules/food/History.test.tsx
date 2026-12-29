@@ -43,7 +43,7 @@ describe('Food history photos', () => {
 
     expect(await screen.findByAltText('Meal')).toHaveAttribute(
       'src',
-      '/api/files/photo-1',
+      '/api/files/photo-1/thumbnail',
     )
     expect(screen.getByText('+2')).toBeVisible()
   })
