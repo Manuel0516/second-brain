@@ -38,6 +38,19 @@ afterEach(() => {
   vi.useRealTimers()
 })
 
+// Every grid and its pinned time column must hold the same offset: a column that
+// misses an update slides out of view and takes the hours with it.
+function swipeOffset(scroller: HTMLElement) {
+  const offsets = [
+    ...scroller.querySelectorAll<HTMLElement>(
+      '.week-grid, .week-grid > div:first-child',
+    ),
+  ].map((node) => node.style.getPropertyValue('--calendar-swipe-x'))
+  expect(offsets).toHaveLength(4)
+  expect(new Set(offsets).size).toBe(1)
+  return Number(offsets[0].replace('px', ''))
+}
+
 it('selects tapped events and starts pinch resizing from the real touch distance', async () => {
   const onRowHeightChange = vi.fn()
   const { container, rerender } = render(
@@ -314,9 +327,7 @@ it('navigates progressively as horizontal wheel scrolling crosses day boundaries
   // rather than a specific call count.
   act(() => vi.advanceTimersByTime(3000))
   expect(scroller).not.toHaveClass('is-swiping')
-  const finalOffset = Number(
-    scroller.style.getPropertyValue('--calendar-swipe-x').replace('px', ''),
-  )
+  const finalOffset = swipeOffset(scroller)
   expect(Math.abs(finalOffset % 80)).toBeLessThan(0.5)
 })
 
@@ -345,18 +356,12 @@ it('settles monotonically and keeps transitions off through the final position',
   fireEvent.wheel(scroller, { deltaX: -25, deltaY: 0, clientX: 100 })
   act(() => vi.advanceTimersByTime(200))
   fireEvent.wheel(scroller, { deltaX: -5, deltaY: 0, clientX: 100 })
-  const offsets = [
-    Number(
-      scroller.style.getPropertyValue('--calendar-swipe-x').replace('px', ''),
-    ),
-  ]
+  const offsets = [swipeOffset(scroller)]
 
   let reachedFinalOffset = false
   for (let elapsed = 0; elapsed < 2500; elapsed += 16) {
     act(() => vi.advanceTimersByTime(16))
-    const offset = Number(
-      scroller.style.getPropertyValue('--calendar-swipe-x').replace('px', ''),
-    )
+    const offset = swipeOffset(scroller)
     offsets.push(offset)
     if (offset === -80) {
       reachedFinalOffset = true
@@ -374,7 +379,7 @@ it('settles monotonically and keeps transitions off through the final position',
 
   act(() => vi.advanceTimersByTime(16))
   expect(scroller).not.toHaveClass('is-swiping')
-  expect(scroller.style.getPropertyValue('--calendar-swipe-x')).toBe('-80px')
+  expect(swipeOffset(scroller)).toBe(-80)
 })
 
 it('commits new day columns before rebasing the horizontal transform', async () => {
@@ -406,10 +411,11 @@ it('commits new day columns before rebasing the horizontal transform', async () 
   const { container } = render(<NavigatingGrid />)
   await screen.findByRole('button', { name: 'Touch event' })
   const scroller = container.querySelector<HTMLElement>('.week-scroll')!
+  const grid = container.querySelector<HTMLElement>('.time-grid')!
   const labelsAtRebase: string[][] = []
   const nativeSetProperty = CSSStyleDeclaration.prototype.setProperty
 
-  vi.spyOn(scroller.style, 'setProperty').mockImplementation(
+  vi.spyOn(grid.style, 'setProperty').mockImplementation(
     (property, value, priority) => {
       if (property === '--calendar-swipe-x' && value === '-80px') {
         labelsAtRebase.push(
@@ -418,7 +424,7 @@ it('commits new day columns before rebasing the horizontal transform', async () 
           ),
         )
       }
-      nativeSetProperty.call(scroller.style, property, value, priority)
+      nativeSetProperty.call(grid.style, property, value, priority)
     },
   )
 

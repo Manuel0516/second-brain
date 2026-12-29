@@ -123,6 +123,15 @@ const isTyping = (target: EventTarget | null) =>
   target instanceof HTMLSelectElement ||
   (target instanceof HTMLElement && target.isContentEditable)
 
+// Written to the two grids and their time columns themselves rather than to the
+// scroller: inheriting it would restyle every hour and event on every frame, and
+// WebKit misses updates to a value inherited only by request.
+function setSwipeOffset(scroller: HTMLElement, px: number) {
+  scroller
+    .querySelectorAll<HTMLElement>('.week-grid, .week-grid > div:first-child')
+    .forEach((node) => node.style.setProperty('--calendar-swipe-x', `${px}px`))
+}
+
 function dateAtMinute(day: Date, minute: number) {
   const date = new Date(day)
   date.setHours(0, minute, 0, 0)
@@ -406,10 +415,7 @@ export function TimeGrid({
       // browser cannot paint one frame with old events in their new positions.
       if (shifted) flushSync(() => onHorizontalNavigate(shifted))
       element.classList.add('is-swiping')
-      element.style.setProperty(
-        '--calendar-swipe-x',
-        `${-BUFFER_DAYS * dw + dragPx.current}px`,
-      )
+      setSwipeOffset(element, -BUFFER_DAYS * dw + dragPx.current)
     },
     [onHorizontalNavigate],
   )
@@ -508,7 +514,7 @@ export function TimeGrid({
       '--calendar-swipe-duration',
       `${FINAL_SETTLE_MS}ms`,
     )
-    element.style.setProperty('--calendar-swipe-x', `${-BUFFER_DAYS * dw}px`)
+    setSwipeOffset(element, -BUFFER_DAYS * dw)
   }, [dayWidthPx, stopCoast])
 
   // Keeps the grid's rest position (hiding the leading buffer day(s)) aligned
@@ -518,10 +524,7 @@ export function TimeGrid({
   useLayoutEffect(() => {
     const element = scrollRef.current
     if (!element) return
-    element.style.setProperty(
-      '--calendar-swipe-x',
-      `${-BUFFER_DAYS * measureDayWidth()}px`,
-    )
+    setSwipeOffset(element, -BUFFER_DAYS * measureDayWidth())
   }, [days.length, measureDayWidth])
 
   useEffect(() => {
@@ -529,10 +532,7 @@ export function TimeGrid({
       if (dragPx.current !== 0) return
       const element = scrollRef.current
       if (!element) return
-      element.style.setProperty(
-        '--calendar-swipe-x',
-        `${-BUFFER_DAYS * measureDayWidth()}px`,
-      )
+      setSwipeOffset(element, -BUFFER_DAYS * measureDayWidth())
     }
     window.addEventListener('resize', onResize)
     return () => window.removeEventListener('resize', onResize)

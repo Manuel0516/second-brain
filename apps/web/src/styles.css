@@ -1726,7 +1726,7 @@ input[type='color'] {
 }
 
 /* Changes on every frame of a sideways scroll. Not inherited, so a frame only
-   restyles the four elements below that ask for it, not every hour and event. */
+   restyles the four elements TimeGrid sets it on, not every hour and event. */
 @property --calendar-swipe-x {
   syntax: '<length>';
   inherits: false;
@@ -1734,7 +1734,6 @@ input[type='color'] {
 }
 .week-scroll {
   --row-h: 48px;
-  --calendar-swipe-x: 0px;
   /* Overridden per-gesture (settleDrag) to scale with the distance actually
      left to travel, so a small correction and a near-full-day correction both
      glide at a similar felt speed instead of the same fixed time. */
@@ -1745,10 +1744,6 @@ input[type='color'] {
   background: var(--bg-base);
   overscroll-behavior-x: contain;
   touch-action: pan-y;
-}
-.week-scroll > .week-grid,
-.week-scroll > .week-grid > div:first-child {
-  --calendar-swipe-x: inherit;
 }
 .week-scroll > .week-grid {
   transform: translateX(var(--calendar-swipe-x));
@@ -1766,7 +1761,9 @@ input[type='color'] {
 .week-header > div:first-child,
 .time-grid > div:first-child {
   position: relative;
-  z-index: 5;
+  /* Above every event: their z-index grows with each overlap, and the hidden
+     buffer day rests right behind these labels. */
+  z-index: 1000;
   background: var(--bg-base);
   transform: translateX(calc(-1 * var(--calendar-swipe-x)));
   transition: transform var(--calendar-swipe-duration)

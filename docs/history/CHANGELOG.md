@@ -7,6 +7,7 @@ Entries are numbered sequentially. Add new entries at the top.
 
 | #                                                                       | Title                                                                                                  | Date       | Status                     |
 | ----------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ | ---------- | -------------------------- |
+| [0294](0294-week-view-hours-stay-visible.md) | Week view hours no longer disappear | 2026-12-29 | accepted, deploy pending |
 | [0293](0293-faster-calendar-and-wardrobe.md) | Faster calendar and wardrobe: thumbnails, caching, early loading | 2026-12-29 | accepted, deploy pending |
 | [0292](0292-diary-place.md) | Diary: choose where you were, for the day's weather | 2026-12-29 | accepted |
 | [0291](0291-chatgpt-life-goals-and-touch-sizes.md) | ChatGPT manages life goals and edits diary entries; diary sizes on phones | 2026-12-28 | accepted |
