@@ -1351,3 +1351,28 @@ async def test_garment_photo_roundtrip(
         **item,
         "photo_file_id": second["photo_file_id"],
     }
+
+
+@pytest.mark.parametrize("url", ["http://files.oaiusercontent.com/a", "https://127.0.0.1/a", "https://files.oaiusercontent.com.evil.example/a", "https://user@files.oaiusercontent.com/a", "https://files.oaiusercontent.com:444/a"])
+async def test_photo_download_rejects_untrusted_urls(url: str) -> None:
+    from fastapi import HTTPException
+
+    from app.modules.mcp.server import download_photo
+
+    with pytest.raises(HTTPException) as exc:
+        await download_photo(url)
+    assert exc.value.status_code == 422
+
+
+async def test_photo_download_validates_png(monkeypatch: pytest.MonkeyPatch) -> None:
+    import httpx
+
+    from app.modules.mcp import server
+
+    png = base64.b64decode(
+        "iVBORw0KGgoAAAANSUhEUgAAAAwAAAAKAQMAAAC64i25AAAAA1BMVEUAAACnej3a"
+        "AAAAC0lEQVR4nGNgwAcAAB4AAfb96ZYAAAAASUVORK5CYII="
+    )
+    client = httpx.AsyncClient(transport=httpx.MockTransport(lambda request: httpx.Response(200, content=png)))
+    monkeypatch.setattr(server.httpx, "AsyncClient", lambda **kwargs: client)
+    assert await server.download_photo("https://files.oaiusercontent.com/example") == png

@@ -13,7 +13,7 @@ from uuid import UUID, uuid4
 
 import httpx
 from fastapi import HTTPException
-from pydantic import AnyHttpUrl, AwareDatetime, ValidationError
+from pydantic import AnyHttpUrl, AwareDatetime, Field, ValidationError
 from sqlalchemy import select
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
@@ -50,6 +50,10 @@ def decode_photo(encoded: str) -> bytes:
         raw = base64.b64decode(encoded, validate=True)
     except ValueError as exc:
         raise HTTPException(422) from exc
+    return validate_photo(raw)
+
+
+def validate_photo(raw: bytes) -> bytes:
     if len(raw) > PHOTO_LIMIT or not raw.startswith(b"\x89PNG\r\n\x1a\n"):
         raise HTTPException(422)
     pos = 8
@@ -77,6 +81,36 @@ def decode_photo(encoded: str) -> bytes:
             break
         pos = end + 4
     raise HTTPException(422)
+
+
+async def download_photo(file_uri: str) -> bytes:
+    """Fetch a short-lived ChatGPT file download URL, never arbitrary network targets."""
+    try:
+        url = httpx.URL(file_uri)
+        host = url.host.lower()
+        if (
+            url.scheme != "https"
+            or not (host == "files.oaiusercontent.com" or host.endswith(".oaiusercontent.com"))
+            or url.port not in (None, 443)
+            or url.userinfo
+            or url.fragment
+        ):
+            raise HTTPException(422, "Expected an HTTPS OpenAI file download URL")
+        async with asyncio.timeout(30):
+            async with httpx.AsyncClient(
+                follow_redirects=False, trust_env=False, timeout=10
+            ) as client:
+                async with client.stream("GET", url, headers={"Accept-Encoding": "identity"}) as response:
+                    if response.status_code != 200:
+                        raise HTTPException(422, "File download failed")
+                    raw = bytearray()
+                    async for chunk in response.aiter_bytes(chunk_size=65536):
+                        raw.extend(chunk)
+                        if len(raw) > PHOTO_LIMIT:
+                            raise HTTPException(422, "PNG exceeds upload limit")
+        return await asyncio.to_thread(validate_photo, bytes(raw))
+    except (httpx.HTTPError, httpx.InvalidURL, TimeoutError, ValueError) as exc:
+        raise HTTPException(422, "File download failed") from exc
 
 
 def create_server(
@@ -689,14 +723,25 @@ def create_server(
 
     @tool("replace_garment_photo", "brain:write", write=True)
     async def replace_garment_photo(
-        id: UUID, expected_photo_file_id: UUID | None, png_base64: str
+        id: UUID,
+        expected_photo_file_id: UUID | None,
+        png_base64: str | None = None,
+        file_uri: str | None = Field(default=None, description="Short-lived HTTPS OpenAI file download URL for the PNG."),
     ) -> JSON:
-        """Attach a PNG (raw base64, max 8 MiB). Expect null only for a missing photo.
+        """Attach a PNG (max 8 MiB) using exactly one of file_uri or raw png_base64.
+        Prefer file_uri for generated images when the client supplies a downloadable URL.
+        Expect null only for a missing photo.
         Keeps the old file. Use the photo ID from the last read to prevent stale edits.
         """
 
         async def write(db: AsyncSession, user: User) -> JSON:
-            raw = await asyncio.to_thread(decode_photo, png_base64)
+            if (png_base64 is None) == (file_uri is None):
+                raise HTTPException(422, "Supply exactly one photo source")
+            raw = (
+                await download_photo(file_uri)
+                if file_uri is not None
+                else await asyncio.to_thread(decode_photo, cast(str, png_base64))
+            )
             row = await db.scalar(
                 select(WardrobeGarment)
                 .where(WardrobeGarment.id == str(id), WardrobeGarment.user_id == user.id)
