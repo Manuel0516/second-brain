@@ -17,6 +17,8 @@ import {
   type JSONContent,
 } from '@tiptap/react'
 import { BubbleMenu } from '@tiptap/react/menus'
+import { Fragment, Slice } from '@tiptap/pm/model'
+import { noteLinks } from './noteLinks'
 import { Selection } from '@tiptap/pm/state'
 import type { EditorView } from '@tiptap/pm/view'
 import {
@@ -437,7 +439,7 @@ export const BlockEditor = memo(function BlockEditor({
   numberedStyle = 'decimal',
 }: BlockEditorProps) {
   const editorContent = useMemo(
-    () => (content.type ? stripDetails(content) : EMPTY_DOCUMENT),
+    () => (content.type ? noteLinks(stripDetails(content)) : EMPTY_DOCUMENT),
     [content],
   )
   const saveTimer = useRef<ReturnType<typeof setTimeout>>(undefined)
@@ -598,7 +600,7 @@ export const BlockEditor = memo(function BlockEditor({
     extensions: [
       StarterKit.configure({
         link: {
-          openOnClick: false,
+          openOnClick: true,
           autolink: true,
           linkOnPaste: true,
           HTMLAttributes: {
@@ -688,6 +690,19 @@ export const BlockEditor = memo(function BlockEditor({
         // a column beside it.
         if (moved && slice) return handleColumnDrop(view, event, slice)
         return false
+      },
+      transformPasted: (slice, view) => {
+        if (
+          view.state.selection.$from.parent.type.spec.code ||
+          !slice.content.size
+        )
+          return slice
+        const doc = noteLinks({ type: 'doc', content: slice.content.toJSON() })
+        return new Slice(
+          Fragment.fromJSON(view.state.schema, doc.content),
+          slice.openStart,
+          slice.openEnd,
+        )
       },
       handlePaste: (view, event) => {
         // Image files or screenshots pasted — upload and insert in place.
@@ -1084,9 +1099,7 @@ export const BlockEditor = memo(function BlockEditor({
     editor.state.selection.$from.depth,
   )
   const activeBlockColor = selectedBlock?.attrs.blockColor as
-    | string
-    | null
-    | undefined
+    string | null | undefined
 
   const handleDragNodeChange = useCallback(
     ({
