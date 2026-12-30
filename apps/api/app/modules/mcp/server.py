@@ -100,7 +100,9 @@ async def download_photo(file_uri: str) -> bytes:
             async with httpx.AsyncClient(
                 follow_redirects=False, trust_env=False, timeout=10
             ) as client:
-                async with client.stream("GET", url, headers={"Accept-Encoding": "identity"}) as response:
+                async with client.stream(
+                    "GET", url, headers={"Accept-Encoding": "identity"}
+                ) as response:
                     if response.status_code != 200:
                         raise HTTPException(422, "File download failed")
                     raw = bytearray()
@@ -726,7 +728,9 @@ def create_server(
         id: UUID,
         expected_photo_file_id: UUID | None,
         png_base64: str | None = None,
-        file_uri: str | None = Field(default=None, description="Short-lived HTTPS OpenAI file download URL for the PNG."),
+        file_uri: str | None = Field(
+            default=None, description="Short-lived HTTPS OpenAI file download URL for the PNG."
+        ),
     ) -> JSON:
         """Attach a PNG (max 8 MiB) using exactly one of file_uri or raw png_base64.
         Prefer file_uri for generated images when the client supplies a downloadable URL.
