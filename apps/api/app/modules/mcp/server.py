@@ -23,7 +23,17 @@ from starlette.routing import Route
 from app import storage
 from app.config import Settings
 from app.database import async_session_factory
-from app.models import AIAction, Exercise, File, Link, Page, SetEntry, User, WardrobeGarment
+from app.models import (
+    AIAction,
+    Exercise,
+    File,
+    Link,
+    Page,
+    SetEntry,
+    User,
+    WardrobeGarment,
+    WardrobeOutfit,
+)
 from app.modules.ai import search
 from app.modules.mcp import domain as d
 from app.modules.mcp import schemas as s
@@ -192,7 +202,7 @@ def create_server(
                         structuredContent=result,
                         content=[TextContent(type="text", text=str(result["error"]))],
                     )
-                if name == "get_garment_photo":
+                if name in {"get_garment_photo", "get_outfit_photo"}:
                     photo = result["data"]
                     image = ImageContent(
                         type="image", data=photo.pop("base64"), mimeType=photo["mime_type"]
@@ -699,80 +709,88 @@ def create_server(
 
         return await run("brain:read", read)
 
-    @tool("get_garment_photo")
-    async def get_garment_photo(id: UUID) -> JSON:
-        """Return the owned garment's image and current photo_file_id for editing."""
+    def register_photo_tools(kind: str, model: type[WardrobeGarment | WardrobeOutfit]) -> None:
+        @tool(f"get_{kind}_photo")
+        async def get_photo(id: UUID) -> JSON:
+            """Return the owned item's image and current photo_file_id for editing."""
 
-        async def read(db: AsyncSession, user: User) -> JSON:
-            row = await wardrobe.owned_garment(id, user, db)
-            photo = await db.get(File, row.photo_file_id) if row.photo_file_id else None
-            if photo is None or photo.user_id != user.id:
-                raise HTTPException(404)
-            if photo.content_type not in {"image/png", "image/jpeg", "image/webp", "image/gif"}:
-                raise HTTPException(422)
-            if photo.size > PHOTO_LIMIT:
-                raise HTTPException(422)
-            raw, _ = await asyncio.to_thread(storage.download, user.id, photo.id)
-            if len(raw) != photo.size:
-                raise HTTPException(422)
-            return {
-                "photo_file_id": photo.id,
-                "mime_type": photo.content_type,
-                "base64": base64.b64encode(raw).decode("ascii"),
-            }
-
-        return await run("brain:read", read)
-
-    @tool("replace_garment_photo", "brain:write", write=True)
-    async def replace_garment_photo(
-        id: UUID,
-        expected_photo_file_id: UUID | None,
-        png_base64: str | None = None,
-        file_uri: str | None = Field(
-            default=None, description="Short-lived HTTPS OpenAI file download URL for the PNG."
-        ),
-    ) -> JSON:
-        """Attach a PNG (max 8 MiB) using exactly one of file_uri or raw png_base64.
-        Prefer file_uri for generated images when the client supplies a downloadable URL.
-        Expect null only for a missing photo.
-        Keeps the old file. Use the photo ID from the last read to prevent stale edits.
-        """
-
-        async def write(db: AsyncSession, user: User) -> JSON:
-            if (png_base64 is None) == (file_uri is None):
-                raise HTTPException(422, "Supply exactly one photo source")
-            raw = (
-                await download_photo(file_uri)
-                if file_uri is not None
-                else await asyncio.to_thread(decode_photo, cast(str, png_base64))
-            )
-            row = await db.scalar(
-                select(WardrobeGarment)
-                .where(WardrobeGarment.id == str(id), WardrobeGarment.user_id == user.id)
-                .with_for_update()
-            )
-            if row is None:
-                raise HTTPException(404)
-            previous = str(expected_photo_file_id) if expected_photo_file_id else None
-            if row.photo_file_id != previous:
-                raise HTTPException(409)
-            key = str(uuid4())
-            db.add(
-                File(
-                    id=key,
-                    user_id=user.id,
-                    name=f"garment-{id}.png",
-                    content_type="image/png",
-                    size=len(raw),
+            async def read(db: AsyncSession, user: User) -> JSON:
+                row = await db.scalar(
+                    select(model).where(model.id == str(id), model.user_id == user.id)
                 )
-            )
-            await db.flush()
-            await asyncio.to_thread(storage.upload, user.id, key, raw, "image/png")
-            row.photo_file_id = key
-            await db.commit()
-            return {"photo_file_id": key, "previous_photo_file_id": previous}
+                if not isinstance(row, (WardrobeGarment, WardrobeOutfit)):
+                    raise HTTPException(404)
+                photo = await db.get(File, row.photo_file_id) if row.photo_file_id else None
+                if photo is None or photo.user_id != user.id:
+                    raise HTTPException(404)
+                if photo.content_type not in {"image/png", "image/jpeg", "image/webp", "image/gif"}:
+                    raise HTTPException(422)
+                if photo.size > PHOTO_LIMIT:
+                    raise HTTPException(422)
+                raw, _ = await asyncio.to_thread(storage.download, user.id, photo.id)
+                if len(raw) != photo.size:
+                    raise HTTPException(422)
+                return {
+                    "photo_file_id": photo.id,
+                    "mime_type": photo.content_type,
+                    "base64": base64.b64encode(raw).decode("ascii"),
+                }
 
-        return await run("brain:write", write)
+            return await run("brain:read", read)
+
+        @tool(f"replace_{kind}_photo", "brain:write", write=True)
+        async def replace_photo(
+            id: UUID,
+            expected_photo_file_id: UUID | None,
+            png_base64: str | None = None,
+            file_uri: str | None = Field(
+                default=None, description="Short-lived HTTPS OpenAI file download URL for the PNG."
+            ),
+        ) -> JSON:
+            """Attach a PNG (max 8 MiB) using exactly one of file_uri or raw png_base64.
+            Prefer file_uri for generated images when the client supplies a downloadable URL.
+            Expect null only for a missing photo.
+            Keeps the old file. Use the photo ID from the last read to prevent stale edits.
+            """
+
+            async def write(db: AsyncSession, user: User) -> JSON:
+                if (png_base64 is None) == (file_uri is None):
+                    raise HTTPException(422, "Supply exactly one photo source")
+                raw = (
+                    await download_photo(file_uri)
+                    if file_uri is not None
+                    else await asyncio.to_thread(decode_photo, cast(str, png_base64))
+                )
+                row = await db.scalar(
+                    select(model)
+                    .where(model.id == str(id), model.user_id == user.id)
+                    .with_for_update()
+                )
+                if not isinstance(row, (WardrobeGarment, WardrobeOutfit)):
+                    raise HTTPException(404)
+                previous = str(expected_photo_file_id) if expected_photo_file_id else None
+                if row.photo_file_id != previous:
+                    raise HTTPException(409)
+                key = str(uuid4())
+                db.add(
+                    File(
+                        id=key,
+                        user_id=user.id,
+                        name=f"{kind}-{id}.png",
+                        content_type="image/png",
+                        size=len(raw),
+                    )
+                )
+                await db.flush()
+                await asyncio.to_thread(storage.upload, user.id, key, raw, "image/png")
+                row.photo_file_id = key
+                await db.commit()
+                return {"photo_file_id": key, "previous_photo_file_id": previous}
+
+            return await run("brain:write", write)
+
+    register_photo_tools("garment", WardrobeGarment)
+    register_photo_tools("outfit", WardrobeOutfit)
 
     @tool("list_outfits")
     async def list_outfits(limit: s.Limit = 100) -> JSON:

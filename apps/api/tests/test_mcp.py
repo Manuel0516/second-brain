@@ -130,7 +130,8 @@ async def test_initialization_and_discovery(mcp_client: AsyncClient) -> None:
     assert result["result"]["serverInfo"]["name"] == "Second Brain"
     tools = (await rpc(mcp_client, "tools/list"))["result"]["tools"]
     names = {tool["name"] for tool in tools}
-    assert len(names) == 90
+    assert len(names) == 92
+    assert {"get_outfit_photo", "replace_outfit_photo"} <= names
     assert {"create_memory", "get_daily_plan", "get_grocery_list", "log_workout_session"} <= names
     for tool in tools:
         assert tool["description"]
@@ -708,7 +709,7 @@ async def test_official_sdk_client_can_initialize_list_and_call(mcp_client: Asyn
         async with ClientSession(streams[0], streams[1]) as session:
             initialized = await session.initialize()
             assert initialized.serverInfo.name == "Second Brain"
-            assert len((await session.list_tools()).tools) == 90
+            assert len((await session.list_tools()).tools) == 92
             result = await session.call_tool("get_grocery_list", {})
             assert not result.isError
             assert result.structuredContent is not None
@@ -1329,8 +1330,9 @@ async def test_life_goals_can_be_managed(
 
 
 @pytest.mark.anyio
-async def test_garment_photo_roundtrip(
-    mcp_client: AsyncClient, monkeypatch: pytest.MonkeyPatch
+@pytest.mark.parametrize("kind", ["garment", "outfit"])
+async def test_wardrobe_photo_roundtrip(
+    kind: str, mcp_client: AsyncClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     objects: dict[tuple[str, str], tuple[bytes, str]] = {}
 
@@ -1342,8 +1344,13 @@ async def test_garment_photo_roundtrip(
     monkeypatch.setattr(storage, "download", lambda owner, key: objects[owner, key])
     await data(mcp_client, "create_garment", {"garment": {"name": "Test", "category": "Hoodies"}})
     item = (await data(mcp_client, "list_garments"))["garments"][0]
+    if kind == "outfit":
+        await data(
+            mcp_client, "create_outfit", {"outfit": {"name": "Test", "garment_ids": [item["id"]]}}
+        )
+        item = (await data(mcp_client, "list_outfits"))["outfits"][0]
     target = {"id": item["id"]}
-    get, put = "get_garment_photo", "replace_garment_photo"
+    get, put = f"get_{kind}_photo", f"replace_{kind}_photo"
     assert (await call(mcp_client, get, target))["isError"]
     png = (
         "iVBORw0KGgoAAAANSUhEUgAAAAwAAAAKAQMAAAC64i25AAAAA1BMVEUAAACnej3a"
@@ -1365,7 +1372,7 @@ async def test_garment_photo_roundtrip(
     second = await data(mcp_client, put, {**args, "expected_photo_file_id": first})
     assert second["previous_photo_file_id"] == first
     assert len(objects) == 2
-    assert (await data(mcp_client, "list_garments"))["garments"][0] == {
+    assert (await data(mcp_client, f"list_{kind}s"))[f"{kind}s"][0] == {
         **item,
         "photo_file_id": second["photo_file_id"],
     }
