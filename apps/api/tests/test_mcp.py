@@ -130,7 +130,7 @@ async def test_initialization_and_discovery(mcp_client: AsyncClient) -> None:
     assert result["result"]["serverInfo"]["name"] == "Second Brain"
     tools = (await rpc(mcp_client, "tools/list"))["result"]["tools"]
     names = {tool["name"] for tool in tools}
-    assert len(names) == 92
+    assert len(names) == 93
     assert {"get_outfit_photo", "replace_outfit_photo"} <= names
     assert {"create_memory", "get_daily_plan", "get_grocery_list", "log_workout_session"} <= names
     for tool in tools:
@@ -709,7 +709,7 @@ async def test_official_sdk_client_can_initialize_list_and_call(mcp_client: Asyn
         async with ClientSession(streams[0], streams[1]) as session:
             initialized = await session.initialize()
             assert initialized.serverInfo.name == "Second Brain"
-            assert len((await session.list_tools()).tools) == 92
+            assert len((await session.list_tools()).tools) == 93
             result = await session.call_tool("get_grocery_list", {})
             assert not result.isError
             assert result.structuredContent is not None
@@ -1414,3 +1414,47 @@ async def test_photo_download_validates_png(monkeypatch: pytest.MonkeyPatch) -> 
     )
     monkeypatch.setattr(httpx, "AsyncClient", lambda **kwargs: client)
     assert await server.download_photo("https://files.oaiusercontent.com/example") == png
+
+
+@pytest.mark.anyio
+async def test_attach_meal_photo(
+    mcp_client: AsyncClient,
+    test_db_session: AsyncSession,
+    test_user: User,
+    other_user: User,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def lunch(owner: User) -> MealLog:
+        return MealLog(
+            user_id=owner.id, date=datetime(2026, 10, 8, 10, tzinfo=UTC), meal_type="lunch"
+        )
+
+    meal, foreign = lunch(test_user), lunch(other_user)
+    test_db_session.add_all([meal, foreign])
+    await test_db_session.commit()
+    uploaded: list[str] = []
+
+    def upload(owner: str, key: str, raw: bytes, mime: str) -> str:
+        assert owner == test_user.id and mime == "image/jpeg"
+        assert raw.startswith(b"\xff\xd8")
+        uploaded.append(key)
+        return key
+
+    monkeypatch.setattr(storage, "upload", upload)
+    tool = "attach_meal_photo"
+    args: dict[str, Any] = {
+        "id": meal.id,
+        "expected_photo_file_ids": [],
+        "image_base64": (
+            "iVBORw0KGgoAAAANSUhEUgAAAAwAAAAKAQMAAAC64i25AAAAA1BMVEUAAACnej3a"
+            "AAAAC0lEQVR4nGNgwAcAAB4AAfb96ZYAAAAASUVORK5CYII="
+        ),
+    }
+    assert (await call(mcp_client, tool, {**args, "id": foreign.id}))["isError"]
+    assert (await call(mcp_client, tool, {**args, "image_base64": "AAAA"}))["isError"]
+    first = await data(mcp_client, tool, args)
+    assert (await call(mcp_client, tool, args))["isError"]
+    await data(mcp_client, tool, {**args, "expected_photo_file_ids": first["photo_file_ids"]})
+    day = {"date_range": {"start": "2026-10-08", "end": "2026-10-08"}}
+    logged = (await data(mcp_client, "get_meal_logs", day))["meals"][0]
+    assert len(uploaded) == 2 and logged["photo_file_ids"] == uploaded

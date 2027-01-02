@@ -7,12 +7,14 @@ import zlib
 from collections.abc import Awaitable, Callable
 from datetime import date, datetime, timedelta
 from functools import wraps
+from io import BytesIO
 from typing import Any, Literal, cast
 from urllib.parse import urlparse
 from uuid import UUID, uuid4
 
 import httpx
 from fastapi import HTTPException
+from PIL import Image, ImageOps
 from pydantic import AnyHttpUrl, AwareDatetime, Field, ValidationError
 from sqlalchemy import select
 from sqlalchemy.exc import SQLAlchemyError
@@ -28,6 +30,8 @@ from app.models import (
     Exercise,
     File,
     Link,
+    MealLog,
+    MealLogPhoto,
     Page,
     SetEntry,
     User,
@@ -52,15 +56,18 @@ JSON = dict[str, Any]
 PHOTO_LIMIT = 8 * 1024 * 1024
 
 
-def decode_photo(encoded: str) -> bytes:
-    """Bound the upload and check PNG framing, dimensions and chunk integrity."""
+def decode_bytes(encoded: str) -> bytes:
     if len(encoded) > 4 * ((PHOTO_LIMIT + 2) // 3):
         raise HTTPException(422)
     try:
         raw = base64.b64decode(encoded, validate=True)
     except ValueError as exc:
         raise HTTPException(422) from exc
-    return validate_photo(raw)
+    return raw
+
+
+def decode_photo(encoded: str) -> bytes:
+    return validate_photo(decode_bytes(encoded))
 
 
 def validate_photo(raw: bytes) -> bytes:
@@ -93,7 +100,7 @@ def validate_photo(raw: bytes) -> bytes:
     raise HTTPException(422)
 
 
-async def download_photo(file_uri: str) -> bytes:
+async def download_bytes(file_uri: str) -> bytes:
     """Fetch a short-lived ChatGPT file download URL, never arbitrary network targets."""
     try:
         url = httpx.URL(file_uri)
@@ -119,10 +126,32 @@ async def download_photo(file_uri: str) -> bytes:
                     async for chunk in response.aiter_bytes(chunk_size=65536):
                         raw.extend(chunk)
                         if len(raw) > PHOTO_LIMIT:
-                            raise HTTPException(422, "PNG exceeds upload limit")
-        return await asyncio.to_thread(validate_photo, bytes(raw))
+                            raise HTTPException(422, "Image exceeds upload limit")
+        return bytes(raw)
     except (httpx.HTTPError, httpx.InvalidURL, TimeoutError, ValueError) as exc:
         raise HTTPException(422, "File download failed") from exc
+
+
+async def download_photo(file_uri: str) -> bytes:
+    return await asyncio.to_thread(validate_photo, await download_bytes(file_uri))
+
+
+def meal_jpeg(raw: bytes) -> bytes:
+    """Normalize phone orientation and strip metadata before storing a compact JPEG."""
+    if len(raw) > PHOTO_LIMIT:
+        raise HTTPException(422)
+    try:
+        with Image.open(BytesIO(raw), formats=["JPEG", "PNG", "WEBP"]) as image:
+            if image.width * image.height > 20_000_000 or getattr(image, "is_animated", False):
+                raise HTTPException(422)
+            image.thumbnail((1280, 1280))
+            output = BytesIO()
+            ImageOps.exif_transpose(image).convert("RGB").save(
+                output, "JPEG", quality=82, optimize=True
+            )
+            return output.getvalue()
+    except (OSError, ValueError, SyntaxError, Image.DecompressionBombError) as exc:
+        raise HTTPException(422, "Invalid meal photo") from exc
 
 
 def create_server(
@@ -676,6 +705,62 @@ def create_server(
     async def log_meal(meal: s.MealCreate) -> JSON:
         """Propose logging or planning a meal; describe what was eaten in notes."""
         return await propose("log_meal", meal, "fitness:write")
+
+    @tool("attach_meal_photo", "fitness:write", write=True)
+    async def attach_meal_photo(
+        id: UUID,
+        expected_photo_file_ids: list[UUID],
+        image_base64: str | None = None,
+        file_uri: str | None = None,
+    ) -> JSON:
+        """Append a compressed JPEG to an existing meal. Use IDs from get_meal_logs ([] if empty).
+        Supply JPEG, PNG or WebP up to 8 MiB as raw image_base64 or a short-lived HTTPS
+        OpenAI file download URL in file_uri, never both.
+        """
+
+        async def write(db: AsyncSession, user: User) -> JSON:
+            if (image_base64 is None) == (file_uri is None):
+                raise HTTPException(422, "Supply exactly one photo source")
+            raw = (
+                await download_bytes(file_uri)
+                if file_uri is not None
+                else await asyncio.to_thread(decode_bytes, cast(str, image_base64))
+            )
+            jpeg = await asyncio.to_thread(meal_jpeg, raw)
+            log = await db.scalar(
+                select(MealLog)
+                .where(MealLog.id == str(id), MealLog.user_id == user.id)
+                .with_for_update()
+            )
+            if log is None:
+                raise HTTPException(404)
+            ids = (await food._photo_ids_by_log([log.id], db))[log.id]
+            if ids != [str(item) for item in expected_photo_file_ids]:
+                raise HTTPException(409, "Meal photos changed")
+            if len(ids) >= food.MAX_MEAL_PHOTOS:
+                raise HTTPException(422, "Meal photo limit reached")
+            key = str(uuid4())
+            db.add(
+                File(
+                    id=key,
+                    user_id=user.id,
+                    name=f"meal-{id}.jpg",
+                    content_type="image/jpeg",
+                    size=len(jpeg),
+                )
+            )
+            await db.flush()
+            db.add(MealLogPhoto(meal_log_id=log.id, file_id=key, position=len(ids)))
+            await db.flush()
+            await asyncio.to_thread(storage.upload, user.id, key, jpeg, "image/jpeg")
+            try:
+                await db.commit()
+            except SQLAlchemyError:
+                await asyncio.to_thread(storage.remove, user.id, key)
+                raise
+            return {"photo_file_ids": [*ids, key], "size": len(jpeg)}
+
+        return await run("fitness:write", write)
 
     @tool("update_meal_log", "fitness:write", write=True)
     async def update_meal_log(id: UUID, changes: s.MealChanges) -> JSON:
