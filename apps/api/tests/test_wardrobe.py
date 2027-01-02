@@ -89,6 +89,21 @@ async def test_photos_must_be_owned_images(
     assert response.status_code == 201
     assert response.json()["photo_file_id"] == files[2].id
 
+    look = {"name": "Work", "garment_ids": [response.json()["id"]]}
+    for photo in files[:2]:
+        assert (
+            await authed.post("/api/wardrobe/outfits", json={**look, "photo_file_id": photo.id})
+        ).status_code == 400
+    outfit = (
+        await authed.post("/api/wardrobe/outfits", json={**look, "photo_file_id": files[2].id})
+    ).json()
+    assert outfit["photo_file_id"] == files[2].id
+    assert (await authed.get("/api/wardrobe/outfits")).json() == [outfit]
+    removed = await authed.put(
+        f"/api/wardrobe/outfits/{outfit['id']}", json={**look, "photo_file_id": None}
+    )
+    assert removed.json()["photo_file_id"] is None
+
 
 async def test_outfit_membership_and_deletion_protect_garments(authed: AsyncClient) -> None:
     garment = (

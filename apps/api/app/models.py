@@ -1046,6 +1046,9 @@ class WardrobeOutfit(Base):
     )
     name: Mapped[str] = mapped_column(String(255), nullable=False)
     notes: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    photo_file_id: Mapped[str | None] = mapped_column(
+        UUID(as_uuid=False), ForeignKey("files.id", ondelete="SET NULL"), nullable=True
+    )
 
 
 class WardrobeOutfitGarment(Base):

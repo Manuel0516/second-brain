@@ -66,6 +66,7 @@ it('reviews weather proposals and retries scheduling without duplicating a saved
         calendarId="calendar-1"
         timezone="Europe/Stockholm"
         garments={[garment]}
+        onOpenGarment={vi.fn()}
         onSaved={saved}
       />
     </MemoryRouter>,
@@ -107,6 +108,7 @@ it('shows actionable provider failures without creating outfits', async () => {
         calendarId=""
         timezone="Europe/Stockholm"
         garments={[garment]}
+        onOpenGarment={vi.fn()}
         onSaved={vi.fn().mockResolvedValue(undefined)}
       />
     </MemoryRouter>,

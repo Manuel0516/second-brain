@@ -91,6 +91,8 @@ export function Dropdown<V = string>({
         break
       case 'Escape':
         event.preventDefault()
+        // Closes the list only, not the dialog it may be in.
+        event.stopPropagation()
         close()
         break
     }

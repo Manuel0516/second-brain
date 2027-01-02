@@ -16,6 +16,8 @@ export interface Outfit {
   name: string
   notes: string
   garment_ids: string[]
+  /** Optional photo of the whole outfit. */
+  photo_file_id: string | null
 }
 export interface Schedule {
   event_id: string

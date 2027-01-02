@@ -57,6 +57,7 @@ class OutfitInput(BaseModel):
     name: str = Field(min_length=1, max_length=255)
     notes: str = Field(default="", max_length=10000)
     garment_ids: list[UUID] = Field(min_length=1, max_length=100)
+    photo_file_id: UUID | None = None
 
     @field_validator("garment_ids")
     @classmethod
@@ -116,7 +117,9 @@ async def owned_outfit(outfit_id: UUID, user: User, session: AsyncSession) -> Wa
     return row
 
 
-async def validate_photo(data: GarmentInput, user: User, session: AsyncSession) -> None:
+async def validate_photo(
+    data: GarmentInput | OutfitInput, user: User, session: AsyncSession
+) -> None:
     if data.photo_file_id:
         photo = await session.get(File, str(data.photo_file_id))
         if photo is None or photo.user_id != user.id or not photo.content_type.startswith("image/"):
@@ -205,6 +208,7 @@ async def outfits(
             id=row.id,
             name=row.name,
             notes=row.notes,
+            photo_file_id=UUID(row.photo_file_id) if row.photo_file_id else None,
             garment_ids=[
                 UUID(member.garment_id) for member in members if member.outfit_id == row.id
             ],
@@ -226,7 +230,9 @@ async def save_outfit(
     )
     if len(found) != len(ids):
         raise HTTPException(400, "Choose garments from your wardrobe")
+    await validate_photo(data, user, session)
     row.name, row.notes = data.name, data.notes
+    row.photo_file_id = str(data.photo_file_id) if data.photo_file_id else None
     session.add(row)
     await session.flush()
     await session.execute(

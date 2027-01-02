@@ -533,7 +533,8 @@ Always check `alembic current` before writing a new migration.
   and custom `category`, `brand`, `size`, `color`, `notes`, `archived`, optional
   `photo_file_id` → files (`ON DELETE SET NULL`). Photos use the existing authenticated
   upload/download endpoints; the wardrobe API accepts only the owner's image files.
-- `wardrobe_outfits`: UUID `id`, indexed owner `user_id` → users, `name`, `notes`.
+- `wardrobe_outfits`: UUID `id`, indexed owner `user_id` → users, `name`, `notes`, optional
+  full-outfit `photo_file_id` → files (`ON DELETE SET NULL`, migration 046).
 - `wardrobe_outfit_garments`: composite primary key (`outfit_id`, `garment_id`), foreign
   keys to outfits (`ON DELETE CASCADE`) and garments. A garment used in an outfit cannot
   be deleted; remove it from outfits or archive it instead.

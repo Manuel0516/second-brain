@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react'
-import { thumbnailUrl } from '../../lib/files'
+import { OutfitPreview } from './OutfitPreview'
 import {
   wardrobeRequest,
   type Garment,
@@ -15,6 +15,7 @@ export function OutfitAssistant({
   calendarId,
   timezone,
   garments,
+  onOpenGarment,
   onSaved,
 }: {
   embedded?: boolean
@@ -23,7 +24,9 @@ export function OutfitAssistant({
   onDateChange: (value: string) => void
   calendarId: string
   timezone: string
+  /** In the order they should be shown. */
   garments: Garment[]
+  onOpenGarment: (garment: Garment) => void
   onSaved: () => Promise<void>
 }) {
   const [occasion, setOccasion] = useState('')
@@ -157,24 +160,13 @@ export function OutfitAssistant({
         <div className="wardrobe-ai-choices">
           {result.outfits.map((outfit, index) => (
             <article className="wardrobe-outfit" key={index}>
-              <div className="wardrobe-outfit-strip">
-                {outfit.garment_ids.map((id) => {
-                  const item = garments.find((garment) => garment.id === id)
-                  if (!item) return null
-                  return item.photo_file_id ? (
-                    <img
-                      key={id}
-                      src={thumbnailUrl(item.photo_file_id)}
-                      alt={item.name}
-                      title={item.name}
-                    />
-                  ) : (
-                    <span key={id} title={item.name}>
-                      {item.name.slice(0, 1)}
-                    </span>
-                  )
-                })}
-              </div>
+              <OutfitPreview
+                outfit={outfit}
+                garments={garments.filter((item) =>
+                  outfit.garment_ids.includes(item.id),
+                )}
+                onOpen={onOpenGarment}
+              />
               <div>
                 <h3>{outfit.name}</h3>
                 {outfit.notes && (

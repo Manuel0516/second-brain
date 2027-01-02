@@ -1099,7 +1099,9 @@ export const BlockEditor = memo(function BlockEditor({
     editor.state.selection.$from.depth,
   )
   const activeBlockColor = selectedBlock?.attrs.blockColor as
-    string | null | undefined
+    | string
+    | null
+    | undefined
 
   const handleDragNodeChange = useCallback(
     ({

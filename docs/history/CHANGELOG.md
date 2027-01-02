@@ -7,6 +7,7 @@ Entries are numbered sequentially. Add new entries at the top.
 
 | #                                                                       | Title                                                                                                  | Date       | Status                     |
 | ----------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ | ---------- | -------------------------- |
+| [0296](0296-wardrobe-details-builder-photos.md) | Wardrobe: garment popup, faster outfit builder, outfit photos, sidebar icons | 2027-01-02 | accepted, deploy pending |
 | [0295](0295-note-links.md) | Open named Markdown links in notes | 2026-12-30 | pending review |
 | [0294](0294-week-view-hours-stay-visible.md) | Week view hours no longer disappear | 2026-12-29 | accepted, deploy pending |
 | [0293](0293-faster-calendar-and-wardrobe.md) | Faster calendar and wardrobe: thumbnails, caching, early loading | 2026-12-29 | accepted, deploy pending |

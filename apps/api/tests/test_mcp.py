@@ -20,11 +20,13 @@ from app.models import (
     Calendar,
     CalendarEvent,
     Exercise,
+    File,
     MCPOAuthClient,
     MealLog,
     Page,
     User,
     WardrobeGarment,
+    WardrobeOutfit,
     WorkoutSession,
 )
 from app.modules.mcp.auth import SCOPES, issue
@@ -887,6 +889,22 @@ async def test_wardrobe_garments_outfits_and_schedule(
     )
     await approve(client, test_user, proposal)
     outfit = (await data(mcp_client, "list_outfits"))["outfits"][0]
+    photo = File(user_id=test_user.id, name="look.jpg", content_type="image/jpeg", size=10)
+    test_db_session.add(photo)
+    await test_db_session.flush()
+    row = await test_db_session.get(WardrobeOutfit, outfit["id"])
+    assert row is not None
+    row.photo_file_id = photo.id
+    await test_db_session.commit()
+    proposal = await data(
+        mcp_client, "update_outfit", {"id": outfit["id"], "changes": {"name": "Studio"}}
+    )
+    await approve(client, test_user, proposal)
+    assert (await data(mcp_client, "list_outfits"))["outfits"][0] == {
+        **outfit,
+        "name": "Studio",
+        "photo_file_id": photo.id,
+    }
     proposal = await data(
         mcp_client,
         "schedule_outfit",
@@ -1353,6 +1371,7 @@ async def test_garment_photo_roundtrip(
     }
 
 
+@pytest.mark.anyio
 @pytest.mark.parametrize(
     "url",
     [
@@ -1373,6 +1392,7 @@ async def test_photo_download_rejects_untrusted_urls(url: str) -> None:
     assert exc.value.status_code == 422
 
 
+@pytest.mark.anyio
 async def test_photo_download_validates_png(monkeypatch: pytest.MonkeyPatch) -> None:
     import httpx
 
@@ -1385,5 +1405,5 @@ async def test_photo_download_validates_png(monkeypatch: pytest.MonkeyPatch) -> 
     client = httpx.AsyncClient(
         transport=httpx.MockTransport(lambda request: httpx.Response(200, content=png))
     )
-    monkeypatch.setattr(server.httpx, "AsyncClient", lambda **kwargs: client)
+    monkeypatch.setattr(httpx, "AsyncClient", lambda **kwargs: client)
     assert await server.download_photo("https://files.oaiusercontent.com/example") == png

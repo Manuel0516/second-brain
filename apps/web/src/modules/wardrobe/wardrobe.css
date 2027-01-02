@@ -57,7 +57,6 @@
 .wardrobe-nav-row {
   display: flex;
   align-items: center;
-  justify-content: space-between;
   gap: 10px;
   width: 100%;
   min-height: 34px;
@@ -81,6 +80,29 @@
   background: var(--bg-raised);
   color: var(--text-primary);
   box-shadow: inset 2px 0 var(--accent);
+}
+.wardrobe-nav-icon {
+  flex-shrink: 0;
+  color: var(--text-secondary);
+  transition: color 0.14s ease;
+}
+.wardrobe-nav-icon text {
+  fill: currentColor;
+  stroke: none;
+  font: 600 12px var(--font-mono);
+}
+.wardrobe-nav-row:hover .wardrobe-nav-icon {
+  color: var(--text-primary);
+}
+.wardrobe-nav-row[aria-pressed='true'] .wardrobe-nav-icon {
+  color: var(--accent);
+}
+.wardrobe-nav-label {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .wardrobe-nav-count {
   color: var(--text-tertiary);
@@ -204,7 +226,7 @@
   color: inherit;
 }
 
-/* Clothes grid — photo-first tiles, the tile itself opens the editor */
+/* Clothes grid — photo-first tiles, the tile itself opens the details */
 .wardrobe-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(170px, 100%), 1fr));
@@ -260,7 +282,7 @@
   white-space: nowrap;
 }
 
-/* Outfits — thumbnail strip + one line of actions */
+/* Outfits — the outfit photo, or its pieces in the same frame, and one line of actions */
 .wardrobe-outfit-grid,
 .wardrobe-ai-choices {
   display: grid;
@@ -284,23 +306,64 @@
 .wardrobe-outfit[data-selected='true'] {
   border-color: var(--accent);
 }
+.wardrobe-outfit-photo,
+.wardrobe-outfit-pieces {
+  width: 100%;
+  aspect-ratio: 4 / 5;
+}
+.wardrobe-outfit-photo {
+  border-radius: var(--r-md);
+  background: var(--bg-base);
+  object-fit: contain;
+}
+.wardrobe-outfit-pieces {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-auto-rows: minmax(0, 1fr);
+  gap: 6px;
+}
+/* One or two pieces stack, like they are worn. */
+.wardrobe-outfit-pieces:is([data-count='1'], [data-count='2']) {
+  grid-template-columns: minmax(0, 1fr);
+}
+/* Three or five: the last piece fills its row. */
+.wardrobe-outfit-pieces:is([data-count='3'], [data-count='5']) > :last-child {
+  grid-column: 1 / -1;
+}
+/* Seven or more: three columns. */
+.wardrobe-outfit-pieces:has(> :nth-child(7)) {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
 .wardrobe-outfit-strip {
   display: flex;
   gap: 6px;
   overflow-x: auto;
 }
-.wardrobe-outfit-strip > * {
+.wardrobe-outfit-strip > button {
   flex: 0 0 56px;
   height: 56px;
+}
+.wardrobe-outfit-pieces > button,
+.wardrobe-outfit-strip > button {
+  position: relative;
+  min-width: 0;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
   border-radius: var(--r-md);
   background: var(--bg-base);
+  cursor: pointer;
+}
+.wardrobe-outfit-pieces img,
+.wardrobe-outfit-strip img {
+  display: block;
+  width: 100%;
+  height: 100%;
   object-fit: contain;
 }
-.wardrobe-outfit-strip span {
-  display: grid;
-  place-items: center;
-  color: var(--text-tertiary);
-  font: 600 13px var(--font-mono);
+.wardrobe-outfit-pieces .wardrobe-placeholder,
+.wardrobe-outfit-strip .wardrobe-placeholder {
+  height: 100%;
 }
 .wardrobe-outfit-row {
   display: flex;
@@ -402,8 +465,7 @@
   align-items: center;
   color: var(--text-secondary);
 }
-.wardrobe-check input,
-.wardrobe-pick input {
+.wardrobe-check input {
   accent-color: var(--accent);
 }
 .wardrobe-selection legend {
@@ -414,19 +476,25 @@
   text-transform: uppercase;
   letter-spacing: 0.05em;
 }
+.wardrobe-selection {
+  min-width: 0;
+}
+/* The picker scrolls by itself, so the chosen pieces and Save stay close. */
 .wardrobe-pick-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(150px, 100%), 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
   gap: 6px;
-  max-height: 280px;
+  max-height: min(440px, 52dvh);
   overflow-y: auto;
+  overscroll-behavior: contain;
 }
 .wardrobe-pick {
-  display: flex;
-  align-items: center;
-  gap: 8px;
+  position: relative;
+  display: grid;
+  gap: 4px;
+  align-content: start;
   min-width: 0;
-  padding: 4px 8px 4px 4px;
+  padding: 4px;
   border: 1px solid var(--border);
   border-radius: var(--r-md);
   color: var(--text-secondary);
@@ -440,36 +508,124 @@
   background: var(--bg-raised);
 }
 .wardrobe-pick:has(input:checked) {
-  border-color: var(--accent-tint-border);
+  border-color: var(--accent);
   background: var(--accent-tint);
   color: var(--text-primary);
 }
-.wardrobe-pick input {
+.wardrobe-pick:has(input:focus-visible) {
+  box-shadow: inset 0 0 0 2px var(--accent);
+}
+.wardrobe-page .wardrobe-pick input {
   position: absolute;
+  width: 1px;
+  height: 1px;
   opacity: 0;
   pointer-events: none;
 }
-.wardrobe-pick:has(input:focus-visible) {
-  box-shadow: 0 0 0 3px var(--accent-tint);
-}
 .wardrobe-pick img,
-.wardrobe-pick-blank {
-  flex: 0 0 32px;
-  height: 32px;
+.wardrobe-pick .wardrobe-placeholder {
+  width: 100%;
+  aspect-ratio: 1;
   border-radius: var(--r-sm);
   background: var(--bg-base);
   object-fit: contain;
 }
-.wardrobe-pick > span:last-child {
+.wardrobe-pick-name {
   overflow: hidden;
+  padding: 0 2px;
+  font-size: 12px;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+.wardrobe-chosen {
+  min-height: 56px;
+  align-items: center;
+}
+.wardrobe-pick-mark {
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  display: grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--bg-raised);
+  color: var(--text-secondary);
 }
 .wardrobe-page .wardrobe-form-actions {
   justify-content: flex-end;
 }
 .wardrobe-form-actions .danger {
   margin-right: auto;
+}
+
+/* Garment popup: details or form (portalled, so not under .wardrobe-page) */
+.wardrobe-details {
+  display: grid;
+  gap: 14px;
+  width: min(380px, 100%);
+  max-height: calc(100dvh - 40px);
+  box-sizing: border-box;
+  overflow-y: auto;
+  font: 400 13px var(--font-ui);
+}
+.wardrobe-details:has(form) {
+  width: min(520px, 100%);
+}
+.wardrobe-details .cal-field input,
+.wardrobe-details .cal-field textarea {
+  width: 100%;
+}
+.scope-card.wardrobe-details .wardrobe-error {
+  margin: 0;
+  color: #d9573f;
+}
+.wardrobe-details-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.wardrobe-details-actions .danger {
+  margin-right: auto;
+}
+.wardrobe-details h3 {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.wardrobe-details .cal-card-close {
+  flex-shrink: 0;
+}
+.wardrobe-details-photo {
+  width: 100%;
+  height: min(380px, 46dvh);
+  border-radius: var(--r-md);
+  background: var(--bg-base);
+  object-fit: contain;
+}
+.wardrobe-details dl {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+}
+.wardrobe-details dl > div {
+  display: grid;
+  grid-template-columns: 80px minmax(0, 1fr);
+  align-items: baseline;
+  gap: 10px;
+}
+.wardrobe-details dt {
+  color: var(--text-tertiary);
+  font: 600 10px var(--font-mono);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+.wardrobe-details dd {
+  margin: 0;
+  color: var(--text-primary);
+  font: 400 13px/1.5 var(--font-ui);
+  overflow-wrap: anywhere;
+  white-space: pre-line;
 }
 
 /* Schedule list — plain rows like the sidebar */
@@ -520,6 +676,34 @@
   .wardrobe-nav-row,
   .wardrobe-plan {
     min-height: 44px;
+  }
+  /* One swipeable row instead of four lines of filters above the clothes. */
+  .wardrobe-form .wardrobe-pick-filters {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    /* A fade instead of a scroll bar says there is more. The padding lets the last one clear it. */
+    padding-right: 28px;
+    scrollbar-width: none;
+    mask-image: linear-gradient(to right, black calc(100% - 28px), transparent);
+  }
+  .wardrobe-pick-filters::-webkit-scrollbar {
+    display: none;
+  }
+  .wardrobe-pick-filters > * {
+    flex-shrink: 0;
+  }
+  /* Two cards per row leave no room for the name next to its actions. */
+  .wardrobe-outfit-grid .wardrobe-outfit-row {
+    display: grid;
+    gap: 4px;
+  }
+  .wardrobe-outfit-grid .cal-card-actions {
+    flex-wrap: nowrap;
+    justify-content: space-between;
+    margin: 0 -8px;
+  }
+  .wardrobe-outfit-grid .cal-card-actions button {
+    padding: 0 8px;
   }
   .wardrobe-plan {
     grid-template-columns: 80px minmax(0, 1fr) auto;
